@@ -163,3 +163,8 @@ The repo is public and `kenotex-server` is private, so:
 - Three rounds give a rough sense of run-to-run variation, not a ranking of the market.
 - The reviewer rubric and the embedding diagnostics have not been calibrated against a
   labelled set. The guide describes the labelling that would be needed.
+
+## License
+
+[MIT](LICENSE). It covers the harness and the synthetic planning cases in this repo. The
+parse cases and the production prompt are not part of this repo and are not licensed by it.
