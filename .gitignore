@@ -1,0 +1,26 @@
+# Public repo: everything below is ignored on purpose. A reviewed, synthetic
+# data file may be published only through an explicit `!path` exception.
+# Provider keys, server env copies, credentials
+.env
+.env.*
+*.env
+.envrc
+*.pem
+*.p8
+*.key
+secrets/
+# Fixtures embed the private production prompt; results embed model output
+*.json
+*.jsonl
+results/
+*.log
+nohup.out
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Local tooling
+.claude/
+.DS_Store
+.idea/
+.vscode/
