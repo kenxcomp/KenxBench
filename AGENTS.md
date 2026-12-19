@@ -23,6 +23,10 @@ planning/        # synthetic guided/open decomposition and brainstorming
 The parse suite moved here from the `kenotex-server` repo on 2026-12-19; older notes that cite
 `scripts/eval_candidate_models.py` etc. mean these files.
 
+The history was rebuilt with SHA-1 object IDs on 2026-12-19, for tools that only read SHA-1
+repositories. Commit IDs and pull request numbers recorded before the rebuild do not resolve
+here. Keep the repository SHA-1: never run `git init --object-format=sha256` for it.
+
 ## Commands
 
 ```bash
