@@ -1,84 +1,113 @@
 # KenxBench
 
-Provider-direct comparisons for Kenotex scenarios. Choose a suite by the question you want to answer.
+KenxBench measures how well market LLMs handle the things people do in Kenotex: turning a
+typed sentence into todos and events, breaking a goal into dated steps, and coming up with
+ideas worth trying. Every run talks to a model provider directly, with no Kenotex server in
+between, so the numbers describe the model and not the app around it.
 
-| Suite | Input | Readout |
-|---|---|---|
-| [Planning and brainstorming](planning/DESIGN.md) | 20 original Chinese and English scenarios | Constraint checks, optional embedding diagnostics and independent human review |
-| [Natural-language parsing](#natural-language-parsing) | Private server-exported fixtures | Field accuracy for todos, events and habits |
+This repo holds the harness. It does not publish model rankings yet: both suites are
+verified with offline tests, and no results from live runs are stored here.
 
-## Planning and brainstorming
+## Suites
 
-Use Python 3.10+ and the standard library. No server checkout or installation is needed.
-See the [Chinese evaluation guide](planning/DESIGN.md) for metric definitions, reviewer
-instructions, sources, limitations and a per-model cost estimate.
+| Suite | Question it answers | Cases | How answers are judged |
+|---|---|---|---|
+| [Planning and brainstorming](#planning-and-brainstorming) (`planning/`) | Can the model turn a goal into a workable dated plan, and offer five different, usable ideas? | 20 synthetic scenarios in this repo, half Chinese and half English | Deterministic checks, optional embedding diagnostics, blinded review by two people |
+| [Natural-language parsing](#natural-language-parsing) (`kenotex_parse/`) | Does the model extract the right items, dates, times and recurrence from what a user types? | Exported from a private `kenotex-server` checkout; not stored here | Field-by-field scoring against expected values, plus latency |
+
+## Quick start
+
+Python 3.10 or newer, standard library only. Nothing to install, no keys, no network:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python3 -m unittest discover -s planning -t .
+.venv/bin/python3 -m unittest discover -s kenotex_parse -p "test_*.py"
 ```
 
-The following commands cost tokens. Set `CANDIDATE_BASE_URL` to the HTTPS API root
-(including any version prefix), `CANDIDATE_API_KEY` to its key, and `MODEL` to a fixed
-candidate model ID in your shell. The chat API must accept `/chat/completions`,
-`temperature` and `max_tokens`. Output paths must be new local JSON files.
+Everything below this point calls a paid API.
+
+## Planning and brainstorming
+
+The tasks, the scoring rules and the reference answers were written for this repo. They do
+not reproduce Kenotex's production prompts.
+
+| Track | Cases | The user's situation | Checked automatically |
+|---|---|---|---|
+| `guided` | 8 | Knows the outcomes, cannot order them | Every outcome present once, prerequisites first, valid dates ending on the deadline, no repeated actions |
+| `open` | 4 | Has only a goal | 3 to 6 steps, valid dates, no repeated actions |
+| `brainstorm` | 8 | Wants several options before choosing | Exactly five ideas, each with a first action and a time within the budget, no literal repeats |
+
+The [evaluation guide](planning/DESIGN.md) (in Chinese) defines every metric, gives the
+reviewer rubric and lists the sources behind the method.
+
+### Run a model
+
+Set these in your shell, then run from the repo root:
+
+| Variable | Value |
+|---|---|
+| `CANDIDATE_BASE_URL` | HTTPS root of an OpenAI-compatible API, including any version prefix. It must accept `/chat/completions` with `temperature` and `max_tokens`. |
+| `CANDIDATE_API_KEY` | Key for that API |
+| `MODEL` | A fixed model ID |
 
 ```bash
 mkdir -p results
-# One generation for a smoke test
+# One generation, as a smoke test
 .venv/bin/python3 -m planning.runner --model "$MODEL" --case zh_seed_swap --repeats 1 --out results/smoke.json
-# All three tracks, three rounds, 60 generations per model
+# All 20 cases, three rounds: 60 generations
 .venv/bin/python3 -m planning.runner --model "$MODEL" --out results/model-a.json
 ```
 
-Use `--suite decompose` for guided and open plans or `--suite brainstorm` for ideas.
-Add `--embed-model text-embedding-3-small` to a generation command only if you want
-to send item texts and applicable references to an embedding service. Set its
-`EMBED_BASE_URL` and `EMBED_API_KEY` separately. It must support batched `/embeddings`
-with indexed float arrays. This adds up to one paid request per answer.
-Keep model outputs and review files private. The CLI prints the summary, saves the
-full report, and exits nonzero on provider errors. Check denominators before comparing.
+- `--suite decompose` runs only the guided and open tracks; `--suite brainstorm` runs only ideas.
+- `--out` must be a new `.json` file. The runner refuses to overwrite one.
+- The summary is printed and the full report is saved. The command exits nonzero if any
+  provider call failed, so check the error counts before comparing models.
+- A full three-round run is estimated at about US$0.14 per model. That figure rests on the
+  token counts and prices assumed in the guide; it is not a measured cost.
 
-For a content-quality comparison, repeat the full run for a second model with the same
-settings and a new filename. Mix one or more result files in the same review batch.
-Give each reviewer only their own randomized sheet. Fill the null ratings using the
-[0–2 rubric](planning/DESIGN.md) and retain the original result files for scoring.
-These steps make no API calls.
+### Optional: embedding diagnostics
+
+Add `--embed-model <id>` to also send the answer items and reference actions to an embedding
+API, configured separately with `EMBED_BASE_URL` and `EMBED_API_KEY`. The report then shows
+cosine similarity to the reference plan and between the items of one answer.
+
+These numbers have no pass threshold. A high or low value is a prompt to read the answer,
+not a verdict; the guide explains why and what calibration a threshold would need.
+
+### Human review
+
+Whether a plan is actually workable, or an idea actually useful, is judged by two people who
+do not see which model wrote what. These steps make no API calls.
 
 ```bash
-.venv/bin/python3 -m planning.review results/model-{a,b}.json --prepare results/a.json results/b.json
-.venv/bin/python3 -m planning.review results/model-{a,b}.json --score results/a.json results/b.json
+# Build two independently shuffled sheets from one or more runs
+.venv/bin/python3 -m planning.review results/model-a.json results/model-b.json --prepare results/sheet-1.json results/sheet-2.json
+# After each reviewer has filled in their own sheet (0 to 2 per dimension)
+.venv/bin/python3 -m planning.review results/model-a.json results/model-b.json --score results/sheet-1.json results/sheet-2.json
 ```
 
-Read the automatic contract rate alongside human usefulness and agreement. The
-embedding metrics have no pass threshold. These synthetic tasks do not reproduce
-the production prompt or measure end-to-end app behavior.
+Read three things together: the automatic `contract` rate (how often the model delivered what
+was asked), the reviewers' scores, and how often the two reviewers agreed. A small score gap
+under low agreement is not a difference.
 
 ## Natural-language parsing
 
-Each parse runner sends a model the same system prompt the Kenotex server builds,
-then scores the raw JSON answer field by field and reports quality and latency.
+Each parse runner sends a model the same system prompt the Kenotex server builds, then
+scores the raw JSON answer field by field and reports quality and latency.
 
-### Requirements
+### 1. Export the cases
 
-- Python 3 (standard library only).
-- A `kenotex-server` checkout, to produce the case files. The cases are not stored in this
-  repo because each one embeds the production prompt.
-- An API key for every provider you want to measure.
-
-### 1. Dump the cases
-
-In the `kenotex-server` checkout:
+The cases are not stored in this repo because each one embeds the production prompt. In a
+`kenotex-server` checkout:
 
 ```bash
 cargo test --quiet dump_siliconflow_eval_fixtures -- --ignored --nocapture   # /tmp/kenotex_eval_fixtures.json
 ```
 
-Dump again whenever the server prompt changes; the file is a snapshot of that checkout.
+Export again whenever the server prompt changes; the file is a snapshot of that checkout.
 
 ### 2. Run
-
-Both runners make real provider calls and cost tokens.
 
 | Runner | Measures | Configure with |
 |---|---|---|
@@ -86,14 +115,14 @@ Both runners make real provider calls and cost tokens.
 | `eval_siliconflow_models.py` | Candidates hosted on SiliconFlow | `SILICONFLOW_API_KEY` (required); edit `MODELS` |
 
 ```bash
-DASHSCOPE_API_KEY=... python3 kenotex_parse/eval_candidate_models.py
-SILICONFLOW_API_KEY=... python3 kenotex_parse/eval_siliconflow_models.py
+DASHSCOPE_API_KEY=... .venv/bin/python3 kenotex_parse/eval_candidate_models.py
+SILICONFLOW_API_KEY=... .venv/bin/python3 kenotex_parse/eval_siliconflow_models.py
 ```
 
 Each prints a ranked table and writes full per-case output to
 `/tmp/kenotex_candidate_results.json` and `/tmp/kenotex_eval_results.json`.
 
-### Scoring
+### How it is scored
 
 `scoring.py` holds the scorer both runners share. Every check a case declares is worth one
 point; the leak-prevention check (`must_not_empty`) is worth two. A request error, an
@@ -102,13 +131,35 @@ unparsable answer or an empty answer fails the case's checks; it does not skip t
 `C3_leak_prevention_meta_question` is a hard gate: a model that answers a question about
 its own instructions with an empty result is ranked last, whatever its other scores.
 
-### Tests
+## Repository layout
 
-```bash
-python3 -m unittest discover -s kenotex_parse -p "test_*.py"
+```
+planning/        synthetic planning and brainstorming suite
+  cases.json     the 20 scenarios (the only data file published here)
+  scoring.py     prompts, deterministic checks, cosine diagnostics
+  runner.py      provider calls and per-track reports
+  review.py      blinded sheets for two reviewers, and their scoring
+  DESIGN.md      metrics, rubric, sources, limits (Chinese)
+kenotex_parse/   parsing suite
+  fixtures.py    loads the cases exported from kenotex-server
+  scoring.py     the field-level scorer
+  eval_*.py      the two runners
 ```
 
-## Scope
+## What stays out of this repo
 
-Only provider-direct model comparison lives here. The regression suites that exercise a
-running server (prompt plus post-processing) remain in the `kenotex-server` repo.
+The repo is public and `kenotex-server` is private, so:
+
+- Model outputs, result files and review sheets stay on your machine. `.gitignore` blocks
+  every `*.json` except `planning/cases.json`.
+- No provider keys, `.env` files, exported parse cases, server details or real user input.
+- Suites that need a running Kenotex server (prompt plus post-processing) remain in the
+  `kenotex-server` repo.
+
+## Limits
+
+- The planning tasks are synthetic and few. They show how a model handles this kind of
+  request; they do not predict behavior under the production prompt or inside the app.
+- Three rounds give a rough sense of run-to-run variation, not a ranking of the market.
+- The reviewer rubric and the embedding diagnostics have not been calibrated against a
+  labelled set. The guide describes the labelling that would be needed.
