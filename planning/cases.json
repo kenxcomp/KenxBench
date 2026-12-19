@@ -1,0 +1,387 @@
+[
+  {
+    "id": "zh_seed_swap",
+    "suite": "decompose",
+    "lang": "zh",
+    "task": "我想把阳台上收的种子带去交换会。得先清点每种种子的数量，再按每包十粒分装，不够一包的留在家里。我要把实际分好的包数写到交换清单上。",
+    "start": "2028-02-27",
+    "days": 3,
+    "milestones": [
+      {
+        "key": "list",
+        "label": "交换清单",
+        "after": ["pack"],
+        "reference": "在交换清单中逐项登记每种种子实际装满的包数。"
+      },
+      {
+        "key": "count",
+        "label": "种子库存",
+        "after": [],
+        "reference": "逐种数出种子粒数，记成一张库存表。"
+      },
+      {
+        "key": "pack",
+        "label": "分装好的种子",
+        "after": ["count"],
+        "reference": "根据库存表把同一种的种子每十粒装一包，零头另放在家里。"
+      }
+    ]
+  },
+  {
+    "id": "zh_listening",
+    "suite": "decompose",
+    "lang": "zh",
+    "task": "我想把一段五分钟的外语访谈做成自己的听力练习。先不看字幕听写一遍，再对照字幕找出漏听的短语。只用这些短语做填空题，最后重听访谈，做完题算出正确率。",
+    "start": "2027-04-28",
+    "days": 5,
+    "milestones": [
+      {
+        "key": "quiz",
+        "label": "填空练习",
+        "after": ["gaps"],
+        "reference": "把漏听清单里的短语从字幕中挖空，保存为一份练习题。"
+      },
+      {
+        "key": "score",
+        "label": "重听成绩",
+        "after": ["quiz"],
+        "reference": "重放访谈并完成填空题，用答对的题数除以总题数记下正确率。"
+      },
+      {
+        "key": "draft",
+        "label": "首遍听写稿",
+        "after": [],
+        "reference": "关闭字幕播放整段访谈，把听到的内容写成初稿。"
+      },
+      {
+        "key": "gaps",
+        "label": "漏听短语清单",
+        "after": ["draft"],
+        "reference": "逐句比对听写稿和字幕，单独抄下漏听的短语。"
+      }
+    ]
+  },
+  {
+    "id": "zh_lamp_repair",
+    "suite": "decompose",
+    "lang": "zh",
+    "task": "我要给书桌灯换个灯罩。选款得同时看灯座接口的实测尺寸和家里剩下的装修预算，这两项可以分开查。选好后在附近的店里下单取货，拿到灯罩后试装并记录是否合适。",
+    "start": "2027-12-28",
+    "days": 7,
+    "milestones": [
+      {
+        "key": "order",
+        "label": "灯罩订单",
+        "after": ["pick"],
+        "reference": "核对选定灯罩的型号和数量，提交订单并保存订单号。"
+      },
+      {
+        "key": "measure",
+        "label": "接口尺寸记录",
+        "after": [],
+        "reference": "用尺量出灯座接口的直径，记下毫米数。"
+      },
+      {
+        "key": "fit",
+        "label": "试装结论",
+        "after": ["order"],
+        "reference": "收到灯罩后在断电的台灯上试装，记下接口是否稳固贴合。"
+      },
+      {
+        "key": "pick",
+        "label": "选定款式",
+        "after": ["measure", "budget"],
+        "reference": "对照接口直径和可用金额，从兼容且未超预算的灯罩中选出一款。"
+      },
+      {
+        "key": "budget",
+        "label": "可用金额",
+        "after": [],
+        "reference": "从装修总预算中减去已经支出和预留的金额，写下灯罩的花费上限。"
+      }
+    ]
+  },
+  {
+    "id": "zh_reading_club",
+    "suite": "decompose",
+    "lang": "zh",
+    "task": "下次读书会轮到我主持。大家已选好书，我可以一边征集成员的问题，一边从书里选三段值得讨论的原文。两份材料都齐了再编排讨论提纲，最后把提纲发给成员。",
+    "start": "2027-09-09",
+    "days": 6,
+    "milestones": [
+      {
+        "key": "outline",
+        "label": "主持提纲",
+        "after": ["questions", "quotes"],
+        "reference": "把收集到的问题与三段原文配对，按讨论顺序排成主持提纲。"
+      },
+      {
+        "key": "questions",
+        "label": "成员问题集",
+        "after": [],
+        "reference": "请每位成员提交一个想讨论的问题，把回复汇成清单。"
+      },
+      {
+        "key": "share",
+        "label": "已发送的会前材料",
+        "after": ["outline"],
+        "reference": "把完成的提纲发到读书会群里，核对成员能否打开。"
+      },
+      {
+        "key": "quotes",
+        "label": "原文摘录",
+        "after": [],
+        "reference": "选出三段有讨论价值的原文，抄录内容并标明页码。"
+      }
+    ]
+  },
+  {
+    "id": "en_pantry",
+    "suite": "decompose",
+    "lang": "en",
+    "task": "I want to use up my pantry staples before moving. I need an inventory before I choose three dinners around what I have. Once the dinners are set, I want a shopping list with only the missing ingredients.",
+    "start": "2027-02-26",
+    "days": 4,
+    "milestones": [
+      {
+        "key": "meals",
+        "label": "Three dinner choices",
+        "after": ["stock"],
+        "reference": "Pick three dinner recipes that use the largest quantities of the staples on the inventory."
+      },
+      {
+        "key": "stock",
+        "label": "Pantry inventory",
+        "after": [],
+        "reference": "Check each shelf and record the amount left of each staple."
+      },
+      {
+        "key": "shop",
+        "label": "Shopping list",
+        "after": ["meals"],
+        "reference": "Subtract the pantry quantities from the ingredients needed for all three dinners and list only the shortfalls."
+      }
+    ]
+  },
+  {
+    "id": "en_photo_wall",
+    "suite": "decompose",
+    "lang": "en",
+    "task": "I'm making a photo wall with prints I already own. I can measure the wall and catalogue the prints independently. I need both sets of dimensions to draw a layout to scale. I want to test that layout with paper cutouts before hanging the prints.",
+    "start": "2027-06-27",
+    "days": 7,
+    "milestones": [
+      {
+        "key": "mockup",
+        "label": "Paper test on the wall",
+        "after": ["layout"],
+        "reference": "Tape paper templates to the wall according to the drawing and mark any spacing changes."
+      },
+      {
+        "key": "wall",
+        "label": "Usable wall dimensions",
+        "after": [],
+        "reference": "Measure and write down the width and height available above the furniture."
+      },
+      {
+        "key": "hang",
+        "label": "Finished display",
+        "after": ["mockup"],
+        "reference": "Replace the tested paper positions with the matching prints and check their alignment."
+      },
+      {
+        "key": "prints",
+        "label": "Print catalogue",
+        "after": [],
+        "reference": "Number each print and record its width and height in a table."
+      },
+      {
+        "key": "layout",
+        "label": "Scale drawing",
+        "after": ["wall", "prints"],
+        "reference": "Draw the measured wall and arrange numbered rectangles for the prints at the same scale."
+      }
+    ]
+  },
+  {
+    "id": "en_focus_log",
+    "suite": "decompose",
+    "lang": "en",
+    "task": "I want to compare writing at my desk with writing on my balcony. Before trying either one I need a single rule for counting uninterrupted writing minutes. I can test the two locations in either order. I will use both logs to decide where to write next.",
+    "start": "2027-11-12",
+    "days": 5,
+    "milestones": [
+      {
+        "key": "choose",
+        "label": "Location decision",
+        "after": ["desk", "balcony"],
+        "reference": "Compare uninterrupted minutes in both logs and write down which location to use and why."
+      },
+      {
+        "key": "desk",
+        "label": "Desk trial log",
+        "after": ["rule"],
+        "reference": "Write at the desk and record uninterrupted minutes using the agreed counting rule."
+      },
+      {
+        "key": "rule",
+        "label": "Measurement rule",
+        "after": [],
+        "reference": "Write down when the writing timer starts and which interruptions stop the count."
+      },
+      {
+        "key": "balcony",
+        "label": "Balcony trial log",
+        "after": ["rule"],
+        "reference": "Write on the balcony and log uninterrupted minutes under the same rule."
+      }
+    ]
+  },
+  {
+    "id": "en_audio_walk",
+    "suite": "decompose",
+    "lang": "en",
+    "task": "I want to make a short audio tour for a visiting friend. I'll pick four stops on a walking route, then write a narration for those stops in route order. I need to record the finished script before I can walk the route with headphones and flag mistimed cues.",
+    "start": "2027-08-30",
+    "days": 6,
+    "milestones": [
+      {
+        "key": "record",
+        "label": "Audio recording",
+        "after": ["script"],
+        "reference": "Read the finished narration into a recorder and save a playable audio track."
+      },
+      {
+        "key": "test",
+        "label": "Cue correction notes",
+        "after": ["record"],
+        "reference": "Listen to the track on the walk and note timestamps where directions arrive too early or too late."
+      },
+      {
+        "key": "route",
+        "label": "Four-stop route",
+        "after": [],
+        "reference": "Mark four walkable stops on a map and number them in visiting order."
+      },
+      {
+        "key": "script",
+        "label": "Narration script",
+        "after": ["route"],
+        "reference": "Write one short spoken passage for each mapped stop in the order of the walk."
+      }
+    ]
+  },
+  {
+    "id": "zh_commute",
+    "suite": "brainstorm",
+    "lang": "zh",
+    "task": "地铁上常常没座位，也没有网络。我想利用每天这段通勤时间复习前一天学过的词汇。有哪些单手就能做、不会出声的办法？",
+    "minutes": 8
+  },
+  {
+    "id": "zh_shared_desk",
+    "suite": "brainstorm",
+    "lang": "zh",
+    "task": "我和室友轮流用同一张小桌子做手工。每次换人都要花好久收拾，半成品还容易混在一起。家里有纸袋、旧盒子和文具，怎样不添家具、不花钱就能让交接更顺畅？",
+    "minutes": 15
+  },
+  {
+    "id": "zh_family_stories",
+    "suite": "brainstorm",
+    "lang": "zh",
+    "task": "我想在每周一次的家庭电话里收集长辈小时候的故事。长辈不喜欢被采访，也不愿录音。怎样让回忆自然地聊出来，还能在通话后留下线索？",
+    "minutes": 10
+  },
+  {
+    "id": "zh_inbox",
+    "suite": "brainstorm",
+    "lang": "zh",
+    "task": "我随手记下的灵感、要买的东西和待回复的消息都堆在一个收件箱里。每天晚上精力很少，怎样让我愿意开始整理，又不必当晚清空？只用已有的笔记和待办功能。",
+    "minutes": 5
+  },
+  {
+    "id": "en_shift_reading",
+    "suite": "brainstorm",
+    "lang": "en",
+    "task": "My shifts change each week and a fixed reading hour keeps failing. How could I get back into a long novel after gaps of several days? I have a paperback and a pencil and want a screen-free routine.",
+    "minutes": 7
+  },
+  {
+    "id": "en_volunteers",
+    "suite": "brainstorm",
+    "lang": "en",
+    "task": "I coordinate a small community garden. Volunteers visit at different times and often repeat work somebody just finished. How could we make the handoff clear using only a shared notebook, a pencil and materials already in the garden, without scheduling meetings?",
+    "minutes": 12
+  },
+  {
+    "id": "en_portfolio",
+    "suite": "brainstorm",
+    "lang": "en",
+    "task": "I keep postponing my design portfolio because my client work is confidential. What could I make to show how I think through design decisions, using only original material and free tools? I can't share client names, files or project details.",
+    "minutes": 20
+  },
+  {
+    "id": "en_breaks",
+    "suite": "brainstorm",
+    "lang": "en",
+    "task": "I work in a quiet shared library and tend to lose track of time. How could I remember to take brief screen breaks without audible alerts, installing software or interrupting the people around me?",
+    "minutes": 3
+  },
+  {
+    "id": "zh_open_studio",
+    "suite": "decompose",
+    "lang": "zh",
+    "task": "工作室开放日要到了，我想让第一次接触陶艺的访客在十分钟内体验到亲手做出一件小作品的乐趣。现场只有一张桌子、一些免烧黏土和普通文具，不能再采购。",
+    "start": "2027-05-29",
+    "days": 6,
+    "references": [
+      "用现有黏土试做一枚叶片挂饰，记下单件用量和需要的文具。",
+      "把制作过程画成一张放在桌面的图解卡，标出压扁、刻纹和打孔的位置。",
+      "请一位没做过陶艺的朋友照卡片试做，记录完成时间和卡住的地方。",
+      "依据试做反馈简化花纹，把十分钟内能完成的样品和分好的材料摆上体验桌。"
+    ]
+  },
+  {
+    "id": "zh_morning_rush",
+    "suite": "decompose",
+    "lang": "zh",
+    "task": "最近早上出门总要折返拿东西。我想连续三个工作日一次就能带齐当天要用的物品。每天的行程都不一样，门口也没有地方加柜子。",
+    "start": "2027-03-01",
+    "days": 11,
+    "references": [
+      "回想最近几次折返的原因，列出常忘带的物品和对应的行程。",
+      "把物品分成每天必带和按行程选带两组，做一份可重复使用的核对清单。",
+      "每天睡前对照次日安排把物品装进随身包，在包带上夹一张早晨才能拿的物品提示卡。",
+      "逐个工作日记录有没有折返，漏带时修订清单并重新统计连续成功天数。",
+      "核对最近三个工作日的记录，写下达标情况和要保留的出门习惯。"
+    ]
+  },
+  {
+    "id": "en_newsletter_handoff",
+    "suite": "decompose",
+    "lang": "en",
+    "task": "I want another volunteer to be able to produce our weekly chess club newsletter while I'm away. They have access to our shared documents but have never edited an issue. We only have one half-hour together before I leave.",
+    "start": "2027-10-29",
+    "days": 6,
+    "references": [
+      "Annotate the latest issue with the source and usual deadline for each recurring section.",
+      "Make a reusable issue template in the shared folder with placeholders and a final review checklist.",
+      "Use the half-hour together to watch the volunteer assemble a practice issue and note where they need help.",
+      "Update the guide from the rehearsal and ask the volunteer to share a finished test issue independently."
+    ]
+  },
+  {
+    "id": "en_offline_archive",
+    "suite": "decompose",
+    "lang": "en",
+    "task": "My knitting patterns are scattered across several folders on my laptop. I want to find a pattern that fits the yarn I have in under a minute, even when I'm offline. I have about thirty patterns and can't install anything new.",
+    "start": "2027-12-30",
+    "days": 8,
+    "references": [
+      "List the local pattern files and choose a consistent way to record yarn weight and required length.",
+      "Build a plain text index with one entry per pattern including yarn details and the exact file location.",
+      "Disconnect from the network and time three searches from choosing a yarn to opening a suitable pattern.",
+      "Fix unclear yarn labels and broken file references, then log whether each repeated search takes under a minute."
+    ]
+  }
+]

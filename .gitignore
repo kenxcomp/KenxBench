@@ -24,3 +24,6 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/
+
+# Public bilingual planning tasks, no production prompts or user data
+!planning/cases.json
