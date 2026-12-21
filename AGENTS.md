@@ -45,8 +45,7 @@ See [README](README.md) for fixture handling and per-runner environment variable
   or code and wording copied from `kenotex-server`. `.gitignore` blocks `*.json` and `*.jsonl` by default, and
   publishing a reviewed, synthetic data file takes an explicit `!path` exception.
 - **What belongs here:** provider-direct runs and offline scoring of raw answers.
-  **What does not:** anything that needs a running kenotex-server or its credentials and data; those suites are the server's own release
-  gates and stay in the private repo.
+  **What does not:** anything that needs a running kenotex-server or its credentials and data; those private server E2E eval suites live in the separate private eval repo (`kenotex-eval`, local/Beta only — never run evals inside `kenotex-server` or against production).
 - **Parse only.** Prompt and cases are owned by kenotex-server. Cases come from its ignored cargo test
   `dump_siliconflow_eval_fixtures`; add or change a case there, not here. A new
   expectation key is added once, in `scoring.py`, with a test.
