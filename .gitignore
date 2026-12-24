@@ -27,3 +27,12 @@ __pycache__/
 
 # Public bilingual planning tasks, no production prompts or user data
 !planning/cases.json
+
+# Unified parse benchmark. published/ is closed by default: only the sanitized
+# board and its contract may be committed.
+!config/api_keys.example.env
+!benchmarks/models.json
+published/*
+!published/SCHEMA.md
+!published/leaderboard.json
+!published/leaderboard.md
