@@ -46,7 +46,8 @@ class HttpResponse:
 
 
 # Returns a response for any HTTP status, redirects included. Raises TimeoutError, OSError
-# (http.client.HTTPException is treated the same) or ResponseTooLarge.
+# (http.client.HTTPException is treated the same) or ResponseTooLarge. If the status was already
+# known, the exception carries it as http_status.
 Transport = Callable[[HttpRequest, float], HttpResponse]
 
 
@@ -99,7 +100,12 @@ def urllib_transport(request: HttpRequest, timeout: float) -> HttpResponse:
         raise
     with response:
         headers = {name.lower(): value for name, value in response.headers.items()}
-        return HttpResponse(response.status, headers, _read_limited(response, deadline))
+        try:
+            body = _read_limited(response, deadline)
+        except (OSError, http.client.HTTPException, ResponseTooLarge) as error:
+            error.http_status = response.status  # a 200 without a readable body may still be billed
+            raise
+        return HttpResponse(response.status, headers, body)
 
 
 def _openai_body(model: Model, system_prompt: str, user_input: str) -> dict:
@@ -289,7 +295,8 @@ def _attempt(model: Model, key: str, request: HttpRequest, transport: Transport)
         kind, cause = "oversized", error
     except (OSError, http.client.HTTPException) as error:
         kind, cause = "network", error
-    return None, {"ok": False, "error_kind": kind, "error_detail": _detail(f"{type(cause).__name__}: {cause}", key)}
+    return None, {"ok": False, "error_kind": kind, "http_status": getattr(cause, "http_status", None),
+                  "error_detail": _detail(f"{type(cause).__name__}: {cause}", key)}
 
 
 def call(model: Model, key: str, system_prompt: str, user_input: str, *,

@@ -97,7 +97,7 @@ maximum depends only on `expected`. An answer that is not an object earns zero o
 |---|---|
 | `intent`, `intent_in` | `intent` equals the value, or is in the list |
 | `kind` | `kind` equals the value |
-| `amount`, `amount_null` | `amount` is a JSON number equal in decimal; or is absent or null |
+| `amount`, `amount_null` | `amount` is a JSON number equal to the value once both are read as 64-bit floats, as most JSON parsers do (`12.30` equals `12.3`); or is absent or null |
 | `currency` | `currency` equals the value exactly |
 | `category_index`, `category_index_null` | `categoryIndex` is that integer; or is absent or null |
 | `date`, `date_null` | `dateISO` equals the `YYYY-MM-DD` value; or is absent or null |
@@ -132,6 +132,7 @@ Model IDs and prices must come from the provider's own documentation, read durin
 with the page and date recorded. Never fill them from memory. If a price cannot be confirmed, set
 `pricing` to null; the cost is then null too. Convert prices quoted in another currency and put the
 original amount, rate and rate date in `note`. For tiered prices use the tier for short prompts.
+Record the undiscounted list price, and put a temporary promotion and its end date in `note`.
 Cover OpenAI, Gemini, Anthropic, DeepSeek, DashScope, SiliconFlow, Volcengine, Zhipu, Moonshot,
 MiniMax, xAI and OpenRouter with at least one current fast model each. Leave out any provider whose
 model ID cannot be confirmed, and report it.
@@ -176,6 +177,7 @@ Injecting the last three keeps every test offline.
 - Latency covers the last attempt only, from sending to reading the full body. Waiting is excluded.
 - JSON extraction accepts a bare object, a fenced block, or the outermost braces in prose.
   `bare_json` is true only for the first.
+- `http_status` is kept when the body cannot be read, so a 200 without usage still sets `usage_missing`.
 - `error_kind` is `http_<status>`, `timeout`, `network`, `oversized`, `invalid_response`,
   `truncated`, `blocked`, `empty` or `not_json`. Usage is kept when the provider reported it, since
   a useless answer is still billed.
@@ -262,8 +264,9 @@ python3 -m benchmarks.publish --check
 
 ### Validator
 
-`sanitize.validate(board, markdown, *, catalog, corpus, secrets)` raises `SanitizationError` listing
-rule names and JSON paths, never the offending text. Two independent layers must both pass.
+`sanitize.validate(board, markdown, *, catalog, corpus, secrets, fixed_text=())` raises
+`SanitizationError` listing rule names and JSON paths, never the offending text. Two independent
+layers must both pass.
 
 1. **Closed shape.** Exact keys at each level, finite numbers in range, no unknown field. Every
    string must equal the catalog value for that model, belong to a fixed set, or match a strict
@@ -279,9 +282,17 @@ rule names and JSON paths, never the offending text. Two independent layers must
      more. Catalog strings already proven in layer 1 are removed first, because a model may state
      its own name.
 
+When layer 1 passes, the corpus rule leaves out the board's own wording. Otherwise a task with a
+deadline on the pricing date, or the input `rate`, would block every export. In the JSON it compares
+only the whole timestamp, dates, digests and suite labels, since all other text is a fixed key or
+from the catalog. In the Markdown it skips an input that is a piece of one of those values or of the
+fixed wording, such as a column name. If layer 1 fails, the whole text is compared.
+An input that is only a number or a full date can still match the board by chance, and is refused.
+
 Publishing with results but no corpus is refused. Both files are built and validated in memory,
-then written to temporary files and moved into place. If validation fails, the existing board is
-unchanged and the exit code is nonzero. There is no flag to skip validation.
+then written to temporary files and moved into place under a lock, one publisher at a time. If
+validation fails, the existing board is unchanged and the exit code is nonzero. There is no flag to
+skip validation.
 
 ## Repository rules
 

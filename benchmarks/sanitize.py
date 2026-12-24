@@ -269,13 +269,20 @@ class _CorpusScan:
         names = sorted({_fold(name) for name in proven}, key=len, reverse=True)
         self.names = re.compile(rf"(?<![a-z0-9])(?:{'|'.join(map(re.escape, names))})(?![a-z0-9])") if names else None
 
-    def finds(self, text: str) -> bool:
-        text = _fold(text)
-        if self.names:
-            # A separator instead of nothing, so that removal cannot join its neighbors into a match.
-            text = self.names.sub("\0", text)
-        if any(private in text for private in self.inputs):
-            return True
+    def _without_names(self, text: str) -> str:
+        # A separator instead of nothing, so that removal cannot join its neighbors into a match.
+        return self.names.sub("\0", _fold(text)) if self.names else _fold(text)
+
+    def is_input(self, value: str) -> bool:
+        return _fold(value) in self.inputs
+
+    def holds_input(self, text: str, own_text: Iterable[str] = ()) -> bool:
+        """An input that is itself a piece of own_text, such as "rate", would match every board and is skipped."""
+        text, own = self._without_names(text), [_fold(phrase) for phrase in own_text]
+        return any(private in text and not any(private in phrase for phrase in own) for private in self.inputs)
+
+    def shares_run(self, text: str) -> bool:
+        text = self._without_names(text)
         runs = {text[start:start + RUN_CHARS] for start in range(len(text) - RUN_CHARS + 1)}
         # A run without any letter or digit, such as a table rule, says nothing about its source.
         runs = {run for run in runs if any(char.isalnum() for char in run)}
@@ -283,13 +290,12 @@ class _CorpusScan:
                    for private in self.texts for start in range(len(private) - RUN_CHARS + 1))
 
 
-def _scan(where: str, text: str, secrets: list[str], corpus: _CorpusScan | None) -> list[tuple[str, str]]:
+def _scan(where: str, text: str, secrets: list[str]) -> list[tuple[str, str]]:
     found = {
         "non_ascii": re.search(r"[^\n\x20-\x7e]", text) is not None,
         "secret": _has_secret(text, secrets),
         "network": _NETWORK.search(text) is not None or _has_ipv6(text),
         "path": _PATH.search(text) is not None,
-        "corpus": corpus is not None and corpus.finds(text),
     }
     return [(rule, where) for rule in RULES if found.get(rule)]
 
@@ -308,34 +314,66 @@ def string_leaves(value: object) -> list[str]:
     return found
 
 
-def _scan_board(board: object, secrets: list[str], corpus: _CorpusScan | None) -> list[tuple[str, str]]:
+def _board_texts(board: object) -> list[str] | None:
+    """The JSON file and every string that it escapes, or None if the board is not JSON."""
     try:
         text = dump_board(board)
     except (TypeError, ValueError, RecursionError):
-        return [("shape", "json")]
+        return None
     # JSON escapes could hide a line break or a quote from the scan, so such strings are also read plain.
-    escaped = [item for item in string_leaves(board) if json.dumps(item, ensure_ascii=False) != f'"{item}"']
-    violations = [item for part in (text, *escaped) for item in _scan("json", part, secrets, corpus)]
-    return list(dict.fromkeys(violations))
+    return [text, *(item for item in string_leaves(board) if json.dumps(item, ensure_ascii=False) != f'"{item}"')]
+
+
+def _own_values(board: dict) -> list[str]:
+    """What a board with a valid shape says beyond catalog names. Everything else in it is a key, number or ID."""
+    values = [board["generated_at"], *(suite[name] for suite in board["suites"] for name in ("label", "fixture_digest")),
+              *(model["pricing_as_of"] for model in board["models"])]
+    return [value for value in values if value is not None]
+
+
+def _corpus_violations(scan: _CorpusScan, board: object, parts: list[str], markdown: object, *,
+                       shape_is_valid: bool, fixed_text: Iterable[str]) -> list[tuple[str, str]]:
+    if shape_is_valid:
+        # Every key and the JSON syntax are fixed. Compared as text, they would match ordinary answers:
+        # `": "2031-01-02", "re` is part of the board and of any task with that deadline and a recurrence.
+        values = _own_values(board)
+        in_json = any(scan.is_input(value) or scan.shares_run(value) for value in values)
+        own_text = [*fixed_text, *values]
+    else:
+        in_json = any(scan.holds_input(part) or scan.shares_run(part) for part in parts)
+        own_text = []
+    in_markdown = isinstance(markdown, str) and (scan.holds_input(markdown, own_text) or scan.shares_run(markdown))
+    return [("corpus", where) for where, found in (("json", in_json), ("markdown", in_markdown)) if found]
 
 
 def validate(board: object, markdown: str, *, catalog: Mapping[str, Model],
-             corpus: Corpus | None, secrets: Iterable[str]) -> None:
-    """Raise SanitizationError unless both layers pass. corpus=None is for --check only."""
+             corpus: Corpus | None, secrets: Iterable[str], fixed_text: Iterable[str] = ()) -> None:
+    """Raise SanitizationError unless both layers pass. corpus=None is for --check only.
+
+    fixed_text: wording that the Markdown of every board contains, such as column names.
+    """
     shape = _ShapeCheck(catalog)
     shape.board(board)
     violations = shape.violations
-    if not violations:
+    shape_is_valid = not violations
+    if shape_is_valid:
         violations.extend(_flag_violations(board))
 
     secrets = [secret for secret in secrets if secret]
-    scan = None if corpus is None else _CorpusScan(corpus, shape.proven)
-    if scan is not None and not any(scan.texts) and not (isinstance(board, dict) and board.get("models") == []):
-        violations.append(("corpus", "json"))  # results without the text to compare them with
-    violations.extend(_scan_board(board, secrets, scan))
+    parts = _board_texts(board)
+    if parts is None:
+        violations.append(("shape", "json"))
+        parts = []
+    violations.extend(item for part in parts for item in _scan("json", part, secrets))
     if isinstance(markdown, str):
-        violations.extend(_scan("markdown", markdown, secrets, scan))
+        violations.extend(_scan("markdown", markdown, secrets))
     else:
         violations.append(("shape", "markdown"))
+    if corpus is not None:
+        scan = _CorpusScan(corpus, shape.proven)
+        if not any(scan.texts) and not (isinstance(board, dict) and board.get("models") == []):
+            violations.append(("corpus", "json"))  # results without the text to compare them with
+        violations.extend(_corpus_violations(scan, board, parts, markdown,
+                                             shape_is_valid=shape_is_valid, fixed_text=fixed_text))
     if violations:
         raise SanitizationError(list(dict.fromkeys(violations)))

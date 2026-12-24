@@ -254,11 +254,11 @@
         }
       },
       "pricing": {
-        "input_usd_per_1m": 0.105,
-        "output_usd_per_1m": 0.3,
+        "input_usd_per_1m": 0.21,
+        "output_usd_per_1m": 0.6,
         "as_of": "2026-12-24",
         "source_url": "https://openrouter.ai/mistralai/mistral-5-flash",
-        "note": "Price of the Mistral route; OpenRouter may pick another route at 0.084 to 0.1155 in."
+        "note": "List price of the Mistral route; others list 0.168 to 0.231 in. A 50% promotion runs to 2026-12-31."
       }
     }
   ]

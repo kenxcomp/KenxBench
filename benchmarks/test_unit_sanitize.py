@@ -1,5 +1,6 @@
 """Boundaries of the validator: scan patterns, folding and the closed shape."""
 import copy
+import json
 
 from benchmarks import catalog, publish, sanitize
 from benchmarks.metrics import Sample, aggregate, with_flags
@@ -121,6 +122,30 @@ class ValidateTest(OfflineTestCase):
     def test_short_inputs_and_table_rules_do_not_block(self):
         corpus = sanitize.Corpus(prompts=("| --- | --- | --- | --- | --- |",), inputs=("ms",))
         self.assertEqual(self.violations(corpus=corpus), [])
+
+    def test_the_boards_own_wording_does_not_block(self):
+        task = {"tasks": [{"deadline": "2031-01-02", "recurrence": None}]}  # the pricing date of every model
+        for indent in (None, 2):
+            corpus = sanitize.Corpus(outputs=(json.dumps(task, indent=indent),))
+            self.assertEqual(self.violations(corpus=corpus), [])
+        for word in ("2031", "rate", "cost", "model", "null", "true", "Usage missing", "pareto_optimal"):
+            with self.subTest(word=word):
+                found = []
+                try:
+                    sanitize.validate(make_board(), publish.render_markdown(make_board()), catalog=MODELS, secrets=(),
+                                      corpus=sanitize.Corpus(inputs=(word,)), fixed_text=publish._FIXED_TEXT)
+                except sanitize.SanitizationError as error:
+                    found = error.violations
+                self.assertEqual(found, [])
+
+    def test_own_wording_excuses_neither_other_inputs_nor_a_broken_shape(self):
+        clean = publish.render_markdown(make_board())
+        corpus = sanitize.Corpus(inputs=("2031 rent",))
+        self.assertEqual(self.violations(markdown=clean + "2031 rent", corpus=corpus), [("corpus", "markdown")])
+        found = self.violations(self.changed(("models", 0, "label"), "2031"), corpus=sanitize.Corpus(inputs=("2031",)))
+        self.assertIn(("corpus", "json"), found)
+        digest = sanitize.Corpus(inputs=("0123456789ab",))
+        self.assertEqual(self.violations(corpus=digest), [("corpus", "json")])
 
     def test_a_model_may_state_its_own_name(self):
         named = sanitize.Corpus(outputs=("I am Fern Model Alpha Extended",))

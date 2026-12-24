@@ -5,6 +5,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -223,6 +224,33 @@ class MainTest(PublishCase):
             else:
                 self.assertEqual(list(self.board.parent.iterdir()), [])
 
+    def test_overlapping_publishers_never_mix_their_files(self):
+        real, waiting = os.replace, []
+
+        def starts_a_rival(source, target):
+            real(source, target)
+            if not waiting:  # the first publisher has replaced only the JSON
+                rival = threading.Thread(target=publish.main, args=([str(self.raw_path), "--accuracy-threshold", "10"],),
+                                         kwargs={"root": self.root, "now": lambda: NOW})
+                waiting.append(rival)
+                rival.start()
+                rival.join(0.3)
+                self.assertTrue(rival.is_alive())
+
+        with mock.patch.object(publish.os, "replace", side_effect=starts_a_rival):
+            self.assertEqual(self.main(self.raw_path), 0, self.err.getvalue())
+            waiting[0].join(10)
+        board = json.loads(self.board.read_text())
+        self.assertEqual(board["accuracy_threshold_pct"], 10.0)
+        self.assertEqual(self.main("--check"), 0, self.err.getvalue())
+
+    def test_an_answer_with_the_pricing_date_can_be_published(self):
+        priced = MODELS[0]["pricing"]["as_of"]
+        self.doc["rows"][0]["result"]["text"] = json.dumps({"tasks": [{"deadline": priced, "recurrence": None}]})
+        path = self.root / "results" / "dated.json"
+        path.write_text(json.dumps(self.doc))
+        self.addCleanup(path.unlink)
+        self.assertEqual(self.main(path), 0, self.err.getvalue())
 
     def test_full_disk_leaves_no_scratch_file(self):
         with mock.patch.object(publish.os, "fsync", side_effect=OSError("disk")):

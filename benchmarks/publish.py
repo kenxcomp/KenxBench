@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import math
 import os
@@ -11,7 +13,7 @@ import tempfile
 from dataclasses import fields
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Iterator, Mapping
 
 from benchmarks import HARNESS_VERSION, ROOT, SCHEMA_VERSION, keystore
 from benchmarks.catalog import CatalogError, Model, load_catalog, request_fingerprint
@@ -280,6 +282,12 @@ _COLUMNS: tuple[tuple[str, str, Callable[[object], str]], ...] = (
 _PRICE_COLUMNS = (("Input USD", "input_usd_per_1m"), ("Output USD", "output_usd_per_1m"), ("Priced", "pricing_as_of"))
 
 
+# Wording of every rendered board. If a word is missing here, an input equal to it blocks the export.
+_FIXED_TEXT = ("Parse leaderboard", "Generated", "Harness version", "Accuracy threshold", "List prices: per 1M tokens",
+               "Cases", "Rounds", "Digest", "Model", *(name for name, _, _ in _COLUMNS),
+               *(name for name, _ in _PRICE_COLUMNS))
+
+
 def _table(suite_id: str, models: list[dict]) -> list[str]:
     names = ["Model", "ID", *(name for name, _, _ in _COLUMNS), *(name for name, _ in _PRICE_COLUMNS)]
     lines = [f"| {' | '.join(names)} |", f"| {' | '.join(['---'] * len(names))} |"]
@@ -321,6 +329,18 @@ def _write_scratch(target: Path, data: bytes) -> Path:
     return Path(name)
 
 
+@contextlib.contextmanager
+def _lock(folder: Path) -> Iterator[None]:
+    """One publisher at a time, so that both files always come from the same run."""
+    folder.mkdir(exist_ok=True)
+    descriptor = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
 def _replace_all(contents: dict[Path, bytes]) -> None:
     """Replace every file or none: a failure half way puts the old bytes back."""
     old = {path: path.read_bytes() if path.exists() else None for path in contents}
@@ -328,7 +348,6 @@ def _replace_all(contents: dict[Path, bytes]) -> None:
     replaced: list[Path] = []
     try:
         for path, data in contents.items():
-            path.parent.mkdir(exist_ok=True)
             scratch[path] = _write_scratch(path, data)
         for path, temporary in scratch.items():
             os.replace(temporary, path)
@@ -366,9 +385,11 @@ def _publish(args: argparse.Namespace, root: Path, now: Callable[[], datetime]) 
     generated_at = now().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     board = build_board(raw_docs, catalog, threshold=threshold, generated_at=generated_at)
     markdown = render_markdown(board)
-    validate(board, markdown, catalog=catalog, corpus=collect_corpus(raw_docs), secrets=secrets)
-    _replace_all({root / BOARD_JSON: dump_board(board).encode("ascii"),
-                  root / BOARD_MARKDOWN: markdown.encode("ascii")})
+    validate(board, markdown, catalog=catalog, corpus=collect_corpus(raw_docs), secrets=secrets,
+             fixed_text=_FIXED_TEXT)
+    with _lock((root / BOARD_JSON).parent):
+        _replace_all({root / BOARD_JSON: dump_board(board).encode("ascii"),
+                      root / BOARD_MARKDOWN: markdown.encode("ascii")})
     print(f"wrote {BOARD_JSON} and {BOARD_MARKDOWN}")
 
 

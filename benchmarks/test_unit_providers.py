@@ -11,7 +11,8 @@ from email.utils import format_datetime
 from unittest import mock
 
 from benchmarks import providers
-from benchmarks.catalog import Model
+from benchmarks.catalog import Model, Pricing
+from benchmarks.metrics import Sample, aggregate
 from benchmarks.testkit import OfflineTestCase
 
 KEY = "invented-key-value-1"
@@ -78,6 +79,26 @@ class UrllibTransportTest(OfflineTestCase):
             self.send()
         with self.assertRaises(OSError):
             self.send(error=urllib.error.URLError("no route"))
+
+    def test_a_body_that_cannot_be_read_keeps_the_status_and_marks_the_cost(self):
+        def slow(_request, _timeout):
+            with mock.patch.object(providers.time, "monotonic", side_effect=[0, 99]):
+                return self.send()
+
+        failed = providers.call(model(), KEY, "s", "u", transport=slow, clock=lambda: 0.0)
+        self.assertEqual((failed.error_kind, failed.http_status, failed.input_tokens), ("timeout", 200, None))
+        unreached = providers.call(model(), KEY, "s", "u", clock=lambda: 0.0,
+                                   transport=lambda *_: self.send(error=urllib.error.URLError("no route")))
+        self.assertEqual((unreached.error_kind, unreached.http_status), ("network", None))
+        with mock.patch.object(providers, "MAX_RESPONSE_BYTES", 1):
+            large = providers.call(model(), KEY, "s", "u", transport=lambda *_: self.send(503), clock=lambda: 0.0)
+        self.assertEqual((large.error_kind, large.http_status, large.attempts), ("oversized", 503, 1))
+
+        priced = providers.call(model(), KEY, "s", "u", transport=lambda *_: response(completion()), clock=lambda: 0.0)
+        samples = [Sample(result.ok, result.http_status, result.latency_ms, result.input_tokens, result.output_tokens,
+                          result.bare_json, result.ok, 1.0, 1.0, None) for result in (failed, priced)]
+        cost = aggregate(samples, Pricing(1.0, 4.0, "2031-01-02", "https://fern.example"))
+        self.assertEqual((cost["usage_missing"], cost["cost_estimated"]), (True, True))
 
     def test_plain_http_is_refused(self):
         with self.assertRaises(OSError):
