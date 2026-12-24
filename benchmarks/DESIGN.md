@@ -120,7 +120,7 @@ maximum depends only on `expected`. An answer that is not an object earns zero o
 |---|---|
 | `id`, `label`, `provider`, `api_model` | Printable ASCII, at most 80 characters, limited to letters, digits, space and `. _ : / - ( )` |
 | `protocol` | `openai` or `anthropic` |
-| `base_url` | HTTPS, public DNS name, no user info, query, fragment or IP address |
+| `base_url` | HTTPS, including the version prefix; public DNS name, no user info, query, fragment or IP address |
 | `api_key_env` | Upper-case name that also appears in the example file |
 | `json_mode` | Sends `response_format: json_object`. `openai` only |
 | `temperature` | Number, or null to omit it for models that refuse it |
@@ -159,7 +159,7 @@ Injecting the last three keeps every test offline.
 
 | | OpenAI-compatible | Anthropic |
 |---|---|---|
-| Path | `/chat/completions` | `/v1/messages` |
+| URL | `base_url` + `/chat/completions` | `base_url` + `/messages`; `base_url` ends in `/v1` |
 | Auth | `Authorization: Bearer` | `x-api-key`, `anthropic-version: 2023-06-01` |
 | Prompt | system and user messages | top-level `system`, one user message |
 | Text | `choices[0].message.content` | text blocks joined |

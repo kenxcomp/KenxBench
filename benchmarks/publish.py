@@ -345,9 +345,9 @@ def _replace_all(contents: dict[Path, bytes]) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def _read_raw(path: str, number: int) -> dict:
+def _read_raw(path: Path, number: int) -> dict:
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except OSError:
         raise PublishError(f"raw file {number}: cannot be read") from None
     except (ValueError, RecursionError):
@@ -361,7 +361,7 @@ def _loaded_secrets(root: Path) -> list[str]:
 def _publish(args: argparse.Namespace, root: Path, now: Callable[[], datetime]) -> None:
     catalog = load_catalog(root / "benchmarks" / "models.json")
     secrets = _loaded_secrets(root)
-    raw_docs = [_read_raw(path, number) for number, path in enumerate(args.raw, start=1)]
+    raw_docs = [_read_raw(root / path, number) for number, path in enumerate(args.raw, start=1)]
     threshold = DEFAULT_THRESHOLD if args.accuracy_threshold is None else args.accuracy_threshold
     generated_at = now().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     board = build_board(raw_docs, catalog, threshold=threshold, generated_at=generated_at)
@@ -414,7 +414,7 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT,
          now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> int:
     """0: board written, or --check passed. 1: refused or invalid, nothing written. 2: usage error.
 
-    Reads root/benchmarks/models.json. If root/secrets/api_keys.env exists its values are scanned
+    Reads root/benchmarks/models.json; relative raw paths also start at root. If root/secrets/api_keys.env exists its values are scanned
     for too, and a failing key guard refuses the export. Reasons go to stderr.
     """
     try:
