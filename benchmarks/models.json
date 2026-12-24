@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "models": [
+    {
+      "id": "openai-gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "provider": "OpenAI",
+      "api_model": "gpt-6-luna",
+      "protocol": "openai",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "json_mode": true,
+      "temperature": null,
+      "max_tokens_param": "max_completion_tokens",
+      "extra_body": {
+        "reasoning_effort": "none"
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.1,
+        "output_usd_per_1m": 0.5,
+        "as_of": "2026-12-24",
+        "source_url": "https://developers.openai.com/api/docs/pricing"
+      }
+    },
+    {
+      "id": "google-gemini-3.5-flash-lite",
+      "label": "Gemini 3.5 Flash-Lite",
+      "provider": "Google",
+      "api_model": "gemini-3.5-flash-lite",
+      "protocol": "openai",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "api_key_env": "GEMINI_API_KEY",
+      "pricing": {
+        "input_usd_per_1m": 0.3,
+        "output_usd_per_1m": 2.5,
+        "as_of": "2026-12-24",
+        "source_url": "https://aistudio.google.com/docs/models/gemini-3.5-flash-lite",
+        "note": "Thinking defaults to minimal and is billed as output."
+      }
+    },
+    {
+      "id": "anthropic-claude-haiku-5.5",
+      "label": "Claude Haiku 5.5",
+      "provider": "Anthropic",
+      "api_model": "claude-haiku-5-5",
+      "protocol": "anthropic",
+      "base_url": "https://api.anthropic.com/v1",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "temperature": null,
+      "extra_body": {
+        "thinking": {
+          "type": "disabled"
+        }
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.1,
+        "output_usd_per_1m": 0.5,
+        "as_of": "2026-12-24",
+        "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+        "note": "Prompts up to 100K tokens."
+      }
+    },
+    {
+      "id": "deepseek-flash",
+      "label": "DeepSeek Flash (V4.1)",
+      "provider": "DeepSeek",
+      "api_model": "deepseek-flash",
+      "protocol": "openai",
+      "base_url": "https://api.deepseek.com",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "json_mode": true,
+      "extra_body": {
+        "thinking": {
+          "type": "disabled"
+        }
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.3,
+        "output_usd_per_1m": 1.2,
+        "as_of": "2026-12-24",
+        "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+        "note": "Peak hours; off-peak is half price."
+      }
+    },
+    {
+      "id": "dashscope-qwen3.8-flash",
+      "label": "Qwen3.8 Flash",
+      "provider": "Alibaba DashScope",
+      "api_model": "qwen3.8-flash",
+      "protocol": "openai",
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "api_key_env": "DASHSCOPE_API_KEY",
+      "json_mode": true,
+      "extra_body": {
+        "enable_thinking": false
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.11935,
+        "output_usd_per_1m": 0.402805,
+        "as_of": "2026-12-24",
+        "source_url": "https://help.aliyun.com/zh/model-studio/model-pricing",
+        "note": "List price CNY 0.8 in, 2.7 out, at 6.703 CNY per USD (ECB rate, 2026-12-23)."
+      }
+    },
+    {
+      "id": "dashscope-qwen3.7-flash",
+      "label": "Qwen3.7 Flash",
+      "provider": "Alibaba DashScope",
+      "api_model": "qwen3.7-flash",
+      "protocol": "openai",
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "api_key_env": "DASHSCOPE_API_KEY",
+      "json_mode": true,
+      "extra_body": {
+        "enable_thinking": false
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.029837,
+        "output_usd_per_1m": 0.11935,
+        "as_of": "2026-12-24",
+        "source_url": "https://help.aliyun.com/zh/model-studio/model-pricing",
+        "note": "List price CNY 0.2 in, 0.8 out, at 6.703 CNY per USD (ECB rate, 2026-12-23). Prompts up to 32K tokens."
+      }
+    },
+    {
+      "id": "siliconflow-deepseek-v4-flash",
+      "label": "DeepSeek V4 Flash (SiliconFlow)",
+      "provider": "SiliconFlow",
+      "api_model": "deepseek-ai/DeepSeek-V4-Flash",
+      "protocol": "openai",
+      "base_url": "https://api.siliconflow.cn/v1",
+      "api_key_env": "SILICONFLOW_API_KEY",
+      "json_mode": true,
+      "extra_body": {
+        "enable_thinking": false
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.447561,
+        "output_usd_per_1m": 1.342682,
+        "as_of": "2026-12-24",
+        "source_url": "https://siliconflow.cn/pricing",
+        "note": "List price CNY 3 in, 9 out, at 6.703 CNY per USD (ECB rate, 2026-12-23). Peak hours; 02:00 to 08:00 is half price."
+      }
+    },
+    {
+      "id": "volcengine-doubao-seed-2.1-lite",
+      "label": "Doubao Seed 2.1 Lite",
+      "provider": "ByteDance Volcengine",
+      "api_model": "doubao-seed-2-1-lite-260915",
+      "protocol": "openai",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "api_key_env": "VOLCENGINE_API_KEY",
+      "extra_body": {
+        "thinking": {
+          "type": "disabled"
+        }
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.11935,
+        "output_usd_per_1m": 0.402805,
+        "as_of": "2026-12-24",
+        "source_url": "https://docs.volcengine.com/docs/82379/1544106",
+        "note": "List price CNY 0.8 in, 2.7 out, at 6.703 CNY per USD (ECB rate, 2026-12-23). Standard online tier."
+      }
+    },
+    {
+      "id": "zhipu-glm-5.3-flash",
+      "label": "GLM-5.3 Flash",
+      "provider": "Zhipu",
+      "api_model": "glm-5.3-flash",
+      "protocol": "openai",
+      "base_url": "https://api.z.ai/api/paas/v4",
+      "api_key_env": "ZHIPU_API_KEY",
+      "json_mode": true,
+      "max_tokens": 4096,
+      "extra_body": {
+        "reasoning_effort": "low"
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.15,
+        "output_usd_per_1m": 0.5,
+        "as_of": "2026-12-24",
+        "source_url": "https://docs.z.ai/guides/overview/pricing",
+        "note": "Always thinks; set to the lowest effort."
+      }
+    },
+    {
+      "id": "moonshot-kimi-k3.1-pro-highspeed",
+      "label": "Kimi K3.1 Pro Highspeed",
+      "provider": "Moonshot",
+      "api_model": "kimi-k3.1-pro-highspeed",
+      "protocol": "openai",
+      "base_url": "https://api.moonshot.ai/v1",
+      "api_key_env": "MOONSHOT_API_KEY",
+      "json_mode": true,
+      "temperature": null,
+      "max_tokens": 4096,
+      "extra_body": {
+        "reasoning_effort": "low"
+      },
+      "pricing": null
+    },
+    {
+      "id": "minimax-m3.1-flash",
+      "label": "MiniMax M3.1 Flash",
+      "provider": "MiniMax",
+      "api_model": "MiniMax-M3.1-Flash",
+      "protocol": "openai",
+      "base_url": "https://api.minimax.io/v1",
+      "api_key_env": "MINIMAX_API_KEY",
+      "temperature": null,
+      "max_tokens": 4096,
+      "extra_body": {
+        "reasoning_effort": "low"
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.15,
+        "output_usd_per_1m": 0.6,
+        "as_of": "2026-12-24",
+        "source_url": "https://platform.minimax.io/docs/guides/pricing-paygo",
+        "note": "Always thinks; set to the lowest effort."
+      }
+    },
+    {
+      "id": "xai-grok-4.3",
+      "label": "Grok 4.3",
+      "provider": "xAI",
+      "api_model": "grok-4.3",
+      "protocol": "openai",
+      "base_url": "https://api.grok.com/v1",
+      "api_key_env": "XAI_API_KEY",
+      "extra_body": {
+        "reasoning_effort": "none"
+      },
+      "pricing": {
+        "input_usd_per_1m": 1.25,
+        "output_usd_per_1m": 2.5,
+        "as_of": "2026-12-24",
+        "source_url": "https://docs.grok.com/developers/models",
+        "note": "Prompts under 200K tokens."
+      }
+    },
+    {
+      "id": "openrouter-mistral-5-flash",
+      "label": "Mistral 5 Flash (OpenRouter)",
+      "provider": "OpenRouter",
+      "api_model": "mistralai/mistral-5-flash",
+      "protocol": "openai",
+      "base_url": "https://openrouter.ai/api/v1",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "extra_body": {
+        "reasoning": {
+          "effort": "none"
+        }
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.21,
+        "output_usd_per_1m": 0.6,
+        "as_of": "2026-12-24",
+        "source_url": "https://openrouter.ai/mistralai/mistral-5-flash",
+        "note": "List price of the Mistral route; others list 0.168 to 0.231 in. A 50% promotion runs to 2026-12-31."
+      }
+    }
+  ]
+}

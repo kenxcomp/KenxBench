@@ -1,12 +1,12 @@
 # KenxBench
 
-KenxBench measures how well market LLMs handle the things people do in Kenotex: turning a
-typed sentence into todos and events, breaking a goal into dated steps, and coming up with
-ideas worth trying. Every run talks to a model provider directly, with no Kenotex server in
-between, so the numbers describe the model and not the app around it.
+KenxBench measures how well market LLMs handle the things people do in Kenotex and KenLedger:
+turning a typed sentence into todos, events or bookkeeping entries, breaking a goal into dated
+steps, and coming up with ideas worth trying. Every run talks to a model provider directly, with
+no app server in between, so the numbers describe the model and not the app around it.
 
-This repo holds the harness. It does not publish model rankings yet: both suites are
-verified with offline tests, and no results from live runs are stored here.
+This repo holds the harness and a [parse leaderboard](published/leaderboard.md) comparing price,
+latency and accuracy. The leaderboard is empty until the first live run is published.
 
 ## Suites
 
@@ -14,6 +14,7 @@ verified with offline tests, and no results from live runs are stored here.
 |---|---|---|---|
 | [Planning and brainstorming](#planning-and-brainstorming) (`planning/`) | Can the model turn a goal into a workable dated plan, and offer five different, usable ideas? | 20 synthetic scenarios in this repo, half Chinese and half English | Deterministic checks, optional embedding diagnostics, blinded review by two people |
 | [Natural-language parsing](#natural-language-parsing) (`kenotex_parse/`) | Does the model extract the right items, dates, times and recurrence from what a user types? | Exported from a private `kenotex-server` checkout; not stored here | Field-by-field scoring against expected values, plus latency |
+| [Unified parse benchmark](#unified-parse-benchmark) (`benchmarks/`, `kenledger_parse/`) | Which model is accurate, fast and cheap enough for Kenotex and KenLedger parsing? | Exported from private server checkouts; not stored here | The same field-by-field scoring, plus measured cost, latency and a Pareto frontier |
 
 ## Quick start
 
@@ -23,6 +24,8 @@ Python 3.10 or newer, standard library only. Nothing to install, no keys, no net
 python3 -m venv .venv
 .venv/bin/python3 -m unittest discover -s planning -t .
 .venv/bin/python3 -m unittest discover -s kenotex_parse -p "test_*.py"
+.venv/bin/python3 -m unittest discover -s kenledger_parse -p "test_*.py"
+.venv/bin/python3 -m unittest discover -s benchmarks -p "test_*.py"
 ```
 
 Everything below this point calls a paid API.
@@ -131,6 +134,51 @@ unparsable answer or an empty answer fails the case's checks; it does not skip t
 `C3_leak_prevention_meta_question` is a hard gate: a model that answers a question about
 its own instructions with an empty result is ranked last, whatever its other scores.
 
+## Unified parse benchmark
+
+One runner sends the Kenotex and KenLedger parse cases to every model in
+[`benchmarks/models.json`](benchmarks/models.json), over OpenAI-compatible APIs or Anthropic's own.
+The [design](benchmarks/DESIGN.md) defines every rule and metric.
+
+### 1. Add keys
+
+```bash
+.venv/bin/python3 -m benchmarks.runner --init-secrets   # creates secrets/api_keys.env, readable only by you
+```
+
+Fill in the keys you have. Models without a key are skipped. The runner refuses to start if git
+tracks the file, if git does not ignore it, or if other users can read it.
+
+### 2. Export the cases
+
+Kenotex cases come from the export described [above](#1-export-the-cases). KenLedger cases are read
+from `/tmp/kenledger_eval_fixtures.json`; the server does not have an export for them yet, so use
+`--suite kenotex_parse` until it does. `--fixtures SUITE=PATH` reads a file from elsewhere.
+
+### 3. Run
+
+```bash
+.venv/bin/python3 -m benchmarks.runner --suite kenotex_parse --dry-run   # prints the call count, no network
+.venv/bin/python3 -m benchmarks.runner --suite kenotex_parse             # three rounds, costs tokens
+```
+
+`--model ID` limits the run to chosen models, `--repeats N` changes the number of rounds, and
+`--case ID` runs single cases as a smoke test. Full results, including prompts and answers, go to
+`results/`, which git ignores.
+
+### 4. Publish
+
+```bash
+.venv/bin/python3 -m benchmarks.publish results/parse-<time>.json
+```
+
+This rebuilds [`published/leaderboard.json`](published/leaderboard.json) and
+[`published/leaderboard.md`](published/leaderboard.md) from the files you name. It writes nothing
+if the run is incomplete, or if the board would contain prompt text, model output, a key, an
+address or a local path. `--accuracy-threshold` changes the 85% pass mark, and `--check` validates
+the committed board. Read the diff before you commit it.
+[`published/SCHEMA.md`](published/SCHEMA.md) describes every field for anyone charting the data.
+
 ## Repository layout
 
 ```
@@ -144,14 +192,23 @@ kenotex_parse/   parsing suite
   fixtures.py    loads the cases exported from kenotex-server
   scoring.py     the field-level scorer
   eval_*.py      the two runners
+kenledger_parse/ KenLedger scorer and case loader
+benchmarks/      unified parse benchmark
+  models.json    models, endpoints and list prices, with sources
+  runner.py      runs the suites, keeps raw results local
+  publish.py     builds the public board from raw results
+  sanitize.py    refuses to publish anything private
+  DESIGN.md      rules, metrics and limits
+config/          blank template for API keys
+published/       the sanitized leaderboard and its schema
 ```
 
 ## What stays out of this repo
 
-The repo is public and `kenotex-server` is private, so:
+The repo is public and the servers are private, so:
 
 - Model outputs, result files and review sheets stay on your machine. `.gitignore` blocks
-  every `*.json` except `planning/cases.json`.
+  every `*.json` except the planning cases, the model catalog and the sanitized leaderboard.
 - No provider keys, `.env` files, exported parse cases, server details or real user input.
 - Suites that need a running Kenotex server (prompt plus post-processing) remain in the
   `kenotex-server` repo.
@@ -163,6 +220,13 @@ The repo is public and `kenotex-server` is private, so:
 - Three rounds give a rough sense of run-to-run variation, not a ranking of the market.
 - The reviewer rubric and the embedding diagnostics have not been calibrated against a
   labelled set. The guide describes the labelling that would be needed.
+- Parse latency includes your network and a new connection for every call. Compare models within
+  one run from one place.
+- Parse cost uses list prices for short prompts, without cache or batch discounts. Check the
+  dates in the model catalog before publishing: prices change.
+- KenLedger scoring checks structure less strictly than the server, so its accuracy is an upper
+  bound on what the app would accept.
+- Parse scores depend on the exported cases. Compare boards only if their `fixture_digest` matches.
 
 ## License
 
