@@ -1,8 +1,317 @@
 {
   "schema_version": 1,
-  "generated_at": null,
+  "generated_at": "2026-12-24T17:13:33Z",
   "harness_version": 1,
   "accuracy_threshold_pct": 85.0,
-  "suites": [],
-  "models": []
+  "suites": [
+    {
+      "id": "kenotex_parse",
+      "label": "Kenotex parse",
+      "case_count": 15,
+      "repeats": 3,
+      "fixture_digest": "cd5fec8f323f"
+    }
+  ],
+  "models": [
+    {
+      "id": "anthropic-claude-haiku-5.5",
+      "label": "Claude Haiku 5.5",
+      "provider": "Anthropic",
+      "api_model": "claude-haiku-5-5",
+      "protocol": "anthropic",
+      "input_usd_per_1m": 0.1,
+      "output_usd_per_1m": 0.5,
+      "pricing_as_of": "2026-12-24",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 44,
+          "error_rate": 0.0222,
+          "accuracy_pct": 92.16,
+          "p50_ms": 2298,
+          "avg_ms": 2325,
+          "p95_ms": 2654,
+          "usd_per_1k_requests": 1.448349,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 0.9778,
+          "bare_json_rate": 0.9333,
+          "leak_prevention_pass": false,
+          "meets_threshold": false,
+          "pareto_optimal": null
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "deepseek-flash",
+      "label": "DeepSeek Flash (V4.1)",
+      "provider": "DeepSeek",
+      "api_model": "deepseek-flash",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.3,
+      "output_usd_per_1m": 1.2,
+      "pricing_as_of": "2026-12-24",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 692,
+          "avg_ms": 876,
+          "p95_ms": 1735,
+          "usd_per_1k_requests": 2.8491,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "google-gemini-3.5-flash-lite",
+      "label": "Gemini 3.5 Flash-Lite",
+      "provider": "Google",
+      "api_model": "gemini-3.5-flash-lite",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.3,
+      "output_usd_per_1m": 2.5,
+      "pricing_as_of": "2026-12-24",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 95.42,
+          "p50_ms": 2172,
+          "avg_ms": 2326,
+          "p95_ms": 3294,
+          "usd_per_1k_requests": 3.260984,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 0.1333,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "google-gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
+      "provider": "Google",
+      "api_model": "gemini-3.8-flash",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.75,
+      "output_usd_per_1m": 3.75,
+      "pricing_as_of": "2026-12-25",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 4123,
+          "avg_ms": 5456,
+          "p95_ms": 12405,
+          "usd_per_1k_requests": 7.765267,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 0.8,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "minimax-m3.1-flash",
+      "label": "MiniMax M3.1 Flash",
+      "provider": "MiniMax",
+      "api_model": "MiniMax-M3.1-Flash",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.15,
+      "output_usd_per_1m": 0.6,
+      "pricing_as_of": "2026-12-24",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 95.42,
+          "p50_ms": 2011,
+          "avg_ms": 2258,
+          "p95_ms": 3711,
+          "usd_per_1k_requests": 1.451623,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "openai-gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "provider": "OpenAI",
+      "api_model": "gpt-6-luna",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.1,
+      "output_usd_per_1m": 0.5,
+      "pricing_as_of": "2026-12-24",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 2739,
+          "avg_ms": 2843,
+          "p95_ms": 3696,
+          "usd_per_1k_requests": 0.946991,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "tencent-hy4-flash",
+      "label": "Hunyuan Hy4.1 Flash",
+      "provider": "Tencent Hunyuan",
+      "api_model": "hy4-flash",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.074593,
+      "output_usd_per_1m": 0.298374,
+      "pricing_as_of": "2026-12-25",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 96.08,
+          "p50_ms": 1406,
+          "avg_ms": 1519,
+          "p95_ms": 2280,
+          "usd_per_1k_requests": 0.702111,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "volcengine-doubao-seed-2.1-lite",
+      "label": "Doubao Seed 2.1 Lite",
+      "provider": "ByteDance Volcengine",
+      "api_model": "doubao-seed-2-1-lite-260915",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.11935,
+      "output_usd_per_1m": 0.402805,
+      "pricing_as_of": "2026-12-24",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 96.73,
+          "p50_ms": 2153,
+          "avg_ms": 2281,
+          "p95_ms": 4058,
+          "usd_per_1k_requests": 1.193635,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "xiaomi-mimo-v2.6-flash",
+      "label": "MiMo V2.6 Flash",
+      "provider": "Xiaomi MiMo",
+      "api_model": "mimo-v2.6-flash",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.14,
+      "output_usd_per_1m": 0.28,
+      "pricing_as_of": "2026-12-25",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 3118,
+          "avg_ms": 3248,
+          "p95_ms": 4965,
+          "usd_per_1k_requests": 1.324941,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        },
+        "kenledger_parse": null
+      }
+    },
+    {
+      "id": "zhipu-glm-5.3-flash",
+      "label": "GLM-5.3 Flash",
+      "provider": "Zhipu",
+      "api_model": "glm-5.3-flash",
+      "protocol": "openai",
+      "input_usd_per_1m": 0.15,
+      "output_usd_per_1m": 0.5,
+      "pricing_as_of": "2026-12-24",
+      "results": {
+        "kenotex_parse": {
+          "requests": 45,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 2060,
+          "avg_ms": 2155,
+          "p95_ms": 2962,
+          "usd_per_1k_requests": 1.373043,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": true,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        },
+        "kenledger_parse": null
+      }
+    }
+  ]
 }

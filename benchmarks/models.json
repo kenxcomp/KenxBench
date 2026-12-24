@@ -39,6 +39,25 @@
       }
     },
     {
+      "id": "google-gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
+      "provider": "Google",
+      "api_model": "gemini-3.8-flash",
+      "protocol": "openai",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "api_key_env": "GEMINI_API_KEY",
+      "extra_body": {
+        "reasoning_effort": "low"
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.75,
+        "output_usd_per_1m": 3.75,
+        "as_of": "2026-12-25",
+        "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+        "note": "Introductory rate through 2026-12-31 (standard rate USD 1.50 in, 7.50 out from 2027-01-01). Lowest supported thinking effort is low."
+      }
+    },
+    {
       "id": "anthropic-claude-haiku-5.5",
       "label": "Claude Haiku 5.5",
       "provider": "Anthropic",
@@ -169,7 +188,7 @@
       "provider": "Zhipu",
       "api_model": "glm-5.3-flash",
       "protocol": "openai",
-      "base_url": "https://api.z.ai/api/paas/v4",
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
       "api_key_env": "ZHIPU_API_KEY",
       "json_mode": true,
       "max_tokens": 4096,
@@ -185,20 +204,28 @@
       }
     },
     {
-      "id": "moonshot-kimi-k3.1-pro-highspeed",
-      "label": "Kimi K3.1 Pro Highspeed",
+      "id": "moonshot-kimi-k3.2-flash",
+      "label": "Kimi K3.2 Flash",
       "provider": "Moonshot",
-      "api_model": "kimi-k3.1-pro-highspeed",
+      "api_model": "kimi-k3.2-flash",
       "protocol": "openai",
-      "base_url": "https://api.moonshot.ai/v1",
+      "base_url": "https://api.moonshot.cn/v1",
       "api_key_env": "MOONSHOT_API_KEY",
       "json_mode": true,
       "temperature": null,
       "max_tokens": 4096,
       "extra_body": {
-        "reasoning_effort": "low"
+        "thinking": {
+          "type": "disabled"
+        }
       },
-      "pricing": null
+      "pricing": {
+        "input_usd_per_1m": 0.3,
+        "output_usd_per_1m": 1.2,
+        "as_of": "2026-12-25",
+        "source_url": "https://platform.moonshot.cn/docs/pricing/chat",
+        "note": "Planned public API list price (USD 0.30 in, 1.20 out); API platform rollout pending as of 2026-12-25."
+      }
     },
     {
       "id": "minimax-m3.1-flash",
@@ -206,7 +233,7 @@
       "provider": "MiniMax",
       "api_model": "MiniMax-M3.1-Flash",
       "protocol": "openai",
-      "base_url": "https://api.minimax.io/v1",
+      "base_url": "https://api.minimaxi.com/v1",
       "api_key_env": "MINIMAX_API_KEY",
       "temperature": null,
       "max_tokens": 4096,
@@ -218,26 +245,7 @@
         "output_usd_per_1m": 0.6,
         "as_of": "2026-12-24",
         "source_url": "https://platform.minimax.io/docs/guides/pricing-paygo",
-        "note": "Always thinks; set to the lowest effort."
-      }
-    },
-    {
-      "id": "xai-grok-4.3",
-      "label": "Grok 4.3",
-      "provider": "xAI",
-      "api_model": "grok-4.3",
-      "protocol": "openai",
-      "base_url": "https://api.grok.com/v1",
-      "api_key_env": "XAI_API_KEY",
-      "extra_body": {
-        "reasoning_effort": "none"
-      },
-      "pricing": {
-        "input_usd_per_1m": 1.25,
-        "output_usd_per_1m": 2.5,
-        "as_of": "2026-12-24",
-        "source_url": "https://docs.grok.com/developers/models",
-        "note": "Prompts under 200K tokens."
+        "note": "Always thinks; set to the lowest effort. Domestic endpoint api.minimaxi.com (CNY 1 in, 4 out)."
       }
     },
     {
@@ -259,6 +267,48 @@
         "as_of": "2026-12-24",
         "source_url": "https://openrouter.ai/mistralai/mistral-5-flash",
         "note": "List price of the Mistral route; others list 0.168 to 0.231 in. A 50% promotion runs to 2026-12-31."
+      }
+    },
+    {
+      "id": "tencent-hy4-flash",
+      "label": "Hunyuan Hy4.1 Flash",
+      "provider": "Tencent Hunyuan",
+      "api_model": "hy4-flash",
+      "protocol": "openai",
+      "base_url": "https://tokenhub.tencentmaas.com/v1",
+      "api_key_env": "HY_API_KEY",
+      "json_mode": true,
+      "extra_body": {
+        "reasoning_effort": "none"
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.074593,
+        "output_usd_per_1m": 0.298374,
+        "as_of": "2026-12-25",
+        "source_url": "https://cloud.tencent.com/product/tokenhub",
+        "note": "TokenHub silently upgraded hy4-flash to Hy4.1 Flash (same ID). List price CNY 0.5 in, 2.0 out (cache miss), at 6.703 CNY per USD (ECB rate, 2026-12-23)."
+      }
+    },
+    {
+      "id": "xiaomi-mimo-v2.6-flash",
+      "label": "MiMo V2.6 Flash",
+      "provider": "Xiaomi MiMo",
+      "api_model": "mimo-v2.6-flash",
+      "protocol": "openai",
+      "base_url": "https://api.xiaomimimo.com/v1",
+      "api_key_env": "MIMO_API_KEY",
+      "json_mode": true,
+      "extra_body": {
+        "thinking": {
+          "type": "disabled"
+        }
+      },
+      "pricing": {
+        "input_usd_per_1m": 0.14,
+        "output_usd_per_1m": 0.28,
+        "as_of": "2026-12-25",
+        "source_url": "https://mimo.mi.com/",
+        "note": "Overseas USD list price (domestic CNY 1.0 in, 2.0 out, cache miss)."
       }
     }
   ]

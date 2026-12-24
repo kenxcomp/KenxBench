@@ -60,7 +60,9 @@ See [README](README.md) for fixture handling and per-runner environment variable
   expectation key is added once, in `scoring.py`, with a test.
 - **Unified parse benchmark only.** `published/leaderboard.*` is written by `benchmarks.publish`,
   never by hand, and its validator has no bypass. Keys live only in `secrets/api_keys.env`. Take
-  model IDs and prices from provider docs, with URL and date; use null if unconfirmed. A field
+  model IDs and prices from provider docs, with URL and date; use null if unconfirmed. Candidate
+  models must be fast/lightweight tiers with uncached input list price under CNY 6 / 1M tokens
+  (exclude flagship, Pro, and high-multiplier Highspeed/UltraSpeed/FlashX tiers). A field
   change updates `published/SCHEMA.md`; a request, scoring or metric change bumps `HARNESS_VERSION`.
   No module here may share a name with the standard library.
 - **Planning only.** Keep tasks synthetic and independent of private prompts. Of its data, only

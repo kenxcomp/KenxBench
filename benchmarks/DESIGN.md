@@ -133,9 +133,14 @@ with the page and date recorded. Never fill them from memory. If a price cannot 
 `pricing` to null; the cost is then null too. Convert prices quoted in another currency and put the
 original amount, rate and rate date in `note`. For tiered prices use the tier for short prompts.
 Record the undiscounted list price, and put a temporary promotion and its end date in `note`.
-Cover OpenAI, Gemini, Anthropic, DeepSeek, DashScope, SiliconFlow, Volcengine, Zhipu, Moonshot,
-MiniMax, xAI and OpenRouter with at least one current fast model each. Leave out any provider whose
-model ID cannot be confirmed, and report it.
+
+**Model selection eligibility rule**: only fast/lightweight tiers whose uncached input list price
+is strictly **under CNY 6 per 1M tokens** (roughly `< USD 0.90 / 1M` at reference FX) may enter the
+catalog or leaderboard. Exclude flagship, Pro, expensive Turbo, and high-multiplier speed tiers
+(such as `pro`, `highspeed`, `ultraspeed`, `flashx`). Cover each provider with its latest eligible
+fast model (e.g. OpenAI, Google, Anthropic, DeepSeek, DashScope, SiliconFlow, Volcengine, Zhipu,
+Moonshot, MiniMax, Tencent Hunyuan, Xiaomi MiMo, OpenRouter). Leave out any provider whose
+eligible fast model ID cannot be confirmed, and report it.
 
 ## Keys
 
