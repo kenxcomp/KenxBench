@@ -414,8 +414,9 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT,
          now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> int:
     """0: board written, or --check passed. 1: refused or invalid, nothing written. 2: usage error.
 
-    Reads root/benchmarks/models.json; relative raw paths also start at root. If root/secrets/api_keys.env exists its values are scanned
-    for too, and a failing key guard refuses the export. Reasons go to stderr.
+    Reads root/benchmarks/models.json; relative raw paths also start at root. If
+    root/secrets/api_keys.env exists, its values are scanned for too, and a failing key guard
+    refuses the export. Reasons go to stderr.
     """
     try:
         args = _parse_args(argv)

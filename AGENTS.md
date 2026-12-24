@@ -12,6 +12,11 @@ kenotex_parse/   # Kenotex natural-language parse: provider-direct model compari
   eval_candidate_models.py    # candidates on any OpenAI-compatible host
   eval_siliconflow_models.py  # candidates on SiliconFlow
   test_*.py                   # unittest, stdlib only
+kenledger_parse/ # KenLedger field scorer + fixture loader
+benchmarks/      # unified parse benchmark over both products; rules in DESIGN.md
+  models.json                 # models, endpoints, prices (each with source and date)
+  runner.py publish.py sanitize.py   # run -> local results/ -> validated public board
+published/       # generated leaderboard + SCHEMA.md (contract for kenotex-web)
 planning/        # synthetic guided/open decomposition and brainstorming
   cases.json                  # reviewed bilingual synthetic data only
   scoring.py                  # prompts, deterministic checks, cosine diagnostics
@@ -32,7 +37,11 @@ here. Keep the repository SHA-1: never run `git init --object-format=sha256` for
 ```bash
 python3 -m unittest discover -s kenotex_parse -p "test_*.py"   # no network, no keys
 python3 -m unittest discover -s planning -t .                # no network, no keys
+python3 -m unittest discover -s kenledger_parse -p "test_*.py" # no network, no keys
+python3 -m unittest discover -s benchmarks -p "test_*.py"      # no network, no keys
+python3 -m benchmarks.publish --check                          # validate the committed board
 python3 kenotex_parse/eval_candidate_models.py                 # real calls, costs tokens
+python3 -m benchmarks.runner --dry-run                         # drop --dry-run: real calls, costs tokens
 ```
 
 Python standard library only. Use Python 3.10+ in a repo-local .venv for planning.
@@ -49,7 +58,12 @@ See [README](README.md) for fixture handling and per-runner environment variable
 - **Parse only.** Prompt and cases are owned by kenotex-server. Cases come from its ignored cargo test
   `dump_siliconflow_eval_fixtures`; add or change a case there, not here. A new
   expectation key is added once, in `scoring.py`, with a test.
-- **Planning only.** Keep tasks synthetic and independent of private prompts. Only
+- **Unified parse benchmark only.** `published/leaderboard.*` is written by `benchmarks.publish`,
+  never by hand, and its validator has no bypass. Keys live only in `secrets/api_keys.env`. Take
+  model IDs and prices from provider docs, with URL and date; use null if unconfirmed. A field
+  change updates `published/SCHEMA.md`; a request, scoring or metric change bumps `HARNESS_VERSION`.
+  No module here may share a name with the standard library.
+- **Planning only.** Keep tasks synthetic and independent of private prompts. Of its data, only
   `planning/cases.json` is allowlisted. Never publish raw runs or review sheets.
   Keep guided, open and brainstorming results separate. Update tests and the design
   guide when changing metrics. Bump the runner version if prompts or scoring change.
