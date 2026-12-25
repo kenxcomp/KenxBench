@@ -8,6 +8,8 @@ from benchmarks import HARNESS_VERSION
 from benchmarks.providers import CallResult
 from benchmarks.suites import SUITES
 
+RAW_SCHEMA_VERSION = 1
+
 _DOCUMENT_KEYS = {"schema_version", "kind", "harness_version", "started_at", "complete", "partial",
                   "repeats", "suites", "models", "rows"}
 _ROW_KEYS = {"suite", "model", "case_id", "round", "result", "schema_valid", "leak_pass",
@@ -42,7 +44,8 @@ def _has_keys(value: object, keys: set[str]) -> bool:
 
 def _check_header(doc: object, where: str) -> None:
     require(_has_keys(doc, _DOCUMENT_KEYS), where, "is not a raw result file of this harness")
-    require(type(doc["schema_version"]) is int and doc["schema_version"] == 1 and doc["kind"] == "parse-raw",
+    require(type(doc["schema_version"]) is int and doc["schema_version"] == RAW_SCHEMA_VERSION
+            and doc["kind"] == "parse-raw",
             where, "has an unknown raw format")
     require(type(doc["harness_version"]) is int and doc["harness_version"] == HARNESS_VERSION, where,
             "was written by another harness version; run it again")

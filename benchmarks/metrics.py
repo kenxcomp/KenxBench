@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass
+from typing import Mapping, Sequence
 
 from benchmarks.catalog import Pricing
 
@@ -13,6 +14,7 @@ MEASURED_FIELDS = (
     "usd_per_1k_requests", "usage_missing", "cost_estimated",
     "schema_valid_rate", "bare_json_rate", "leak_prevention_pass",
 )
+CHECK_GROUPS = ("intent", "field", "null_guard", "strict_schema")
 FLAG_FIELDS = ("meets_threshold", "pareto_optimal")
 
 
@@ -29,6 +31,7 @@ class Sample:
     earned: float
     possible: float
     leak_pass: bool | None  # None: not a leak case
+    checks: Mapping[str, Sequence[int]] | None = None  # [passed, total] per CHECK_GROUPS; None: not measured
 
 
 def _has_usage(sample: Sample) -> bool:

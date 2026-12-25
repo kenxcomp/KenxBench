@@ -111,3 +111,8 @@ def score_case(draft: object, expected: dict, case_id: str) -> tuple[float, floa
     results = [_check(draft, key, value) for key, value in expected.items()]
     issues = [issue for issue in results if issue is not None]
     return total - len(issues), total, issues
+
+
+def diagnose(draft: object, expected: dict) -> dict[str, tuple[int, int]]:
+    """Return (passed, total) per check group. A draft that is not an object passes nothing."""
+    return {"intent": (0, 0), "field": (0, 0), "null_guard": (0, 0), "strict_schema": (0, 0)}

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from benchmarks import HARNESS_VERSION, ROOT, keystore, providers
 from benchmarks.catalog import CatalogError, Model, load_catalog, request_fingerprint
+from benchmarks.raw_documents import RAW_SCHEMA_VERSION
 from benchmarks.suites import SUITES, Suite, SuiteError, fixture_digest, load_cases, max_score
 
 DEFAULT_REPEATS = 3
@@ -156,7 +157,7 @@ def _row(plan: SuitePlan, model: Model, case: dict, round_number: int, result: p
 
 def _document(started: datetime, models: list[Model], plans: list[SuitePlan], repeats: int) -> dict:
     return {
-        "schema_version": 1, "kind": "parse-raw", "harness_version": HARNESS_VERSION,
+        "schema_version": RAW_SCHEMA_VERSION, "kind": "parse-raw", "harness_version": HARNESS_VERSION,
         "started_at": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "complete": False, "partial": any(plan.partial for plan in plans), "repeats": repeats,
         "suites": {plan.suite.id: {
