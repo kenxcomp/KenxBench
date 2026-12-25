@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from benchmarks import HARNESS_VERSION
 from benchmarks.catalog import Model, Pricing, request_fingerprint
 from benchmarks.providers import CallResult, HttpResponse
+from benchmarks.raw_documents import RAW_SCHEMA_VERSION
 from benchmarks.publish import main, render_markdown
 from benchmarks.runner import main as run
 from benchmarks.testkit import OfflineTestCase
@@ -30,6 +31,12 @@ SECOND = Model(
     "bakery", "Bakery", "Example Lab", "bakery-v1", "openai",
     "https://provider.example/v1", "TEST_TOKEN", PRICING,
 )
+
+
+def counters(case_id):
+    if case_id == "tart":
+        return {"intent": [1, 1], "field": [1, 3], "null_guard": [1, 1], "strict_schema": [1, 1]}
+    return {"intent": [0, 1], "field": [1, 3], "null_guard": [0, 1], "strict_schema": [0, 0]}
 
 
 class PublishTests(OfflineTestCase):
@@ -63,7 +70,7 @@ class PublishTests(OfflineTestCase):
             text=OUTPUT, answer=json.loads(OUTPUT), bare_json=True,
         )
         return {
-            "schema_version": 1, "kind": "parse-raw", "harness_version": HARNESS_VERSION,
+            "schema_version": RAW_SCHEMA_VERSION, "kind": "parse-raw", "harness_version": HARNESS_VERSION,
             "started_at": "2026-01-15T12:00:00Z", "complete": True, "partial": False, "repeats": 1,
             "suites": {suite: {"fixture_digest": "123456abcdef", "case_count": 2, "cases": [
                 {"id": "tart", "system_prompt": PROMPT, "input": INPUT},
@@ -73,7 +80,8 @@ class PublishTests(OfflineTestCase):
             "rows": [
                 {"suite": suite, "model": model.id, "case_id": case_id, "round": 1,
                  "result": asdict(result), "schema_valid": True, "leak_pass": None,
-                 "earned": earned, "possible": 10, "issues": []}
+                 "earned": earned, "possible": 10, "issues": [],
+                 "checks": counters(case_id) if suite == SUITE else None}
                 for case_id, earned in (("tart", 9), ("pie", 8))
             ],
         }
@@ -242,3 +250,90 @@ class PublishTests(OfflineTestCase):
     def test_missing_arguments_report_usage_without_writing(self):
         self.assertEqual(self.publish()[0], 2)
         self.assertEqual(self.published_bytes(), self.old_files)
+
+    def test_diagnostics_publish_as_json_and_four_ordered_formatted_columns(self):
+        ledger = self.write_raw("ledger.json", self.raw())
+        kenotex = self.write_raw("kenotex.json", self.raw(suite="kenotex_parse"))
+        self.assertEqual(self.publish(ledger, kenotex)[0], 0)
+        board_bytes, markdown = self.published_bytes()
+        results = json.loads(board_bytes)["models"][0]["results"]
+        expected = {"intent_accuracy_pct": 50.0, "field_accuracy_pct": 33.33,
+                    "hallucination_rate": 0.5, "strict_schema_pass_rate": 1.0}
+        self.assertEqual({key: results[SUITE].get(key) for key in expected}, expected)
+        self.assertEqual({key: results["kenotex_parse"][key] for key in expected
+                          if key in results["kenotex_parse"]}, dict.fromkeys(expected))
+        headers = []
+        data_rows = []
+        for line in markdown.decode("ascii").splitlines():
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if "Bare JSON" in cells:
+                headers.append(cells)
+            if MODEL.label in cells:
+                data_rows.append(cells)
+        self.assertEqual(len(headers), 2)
+        self.assertEqual(len(data_rows), 2)
+        diagnostic_cells = []
+        for header, data in zip(headers, data_rows):
+            start = header.index("Bare JSON") + 1
+            self.assertEqual(header[start:start + 4], ["Intent %", "Field %", "Hallucination", "Strict schema"])
+            diagnostic_cells.append(tuple(data[start:start + 4]))
+        self.assertCountEqual(diagnostic_cells, [
+            ("50.00", "33.33", "0.5000", "1.0000"), ("-", "-", "-", "-"),
+        ])
+
+    def test_malformed_diagnostic_counters_are_refused_atomically(self):
+        self.assertEqual(self.publish(self.write_raw("valid.json", self.raw()))[0], 0)
+        self.board_path.write_bytes(self.old_files[0])
+        self.markdown_path.write_bytes(self.old_files[1])
+        variants = (
+            ("missing member", None), ("null on KenLedger", None), ("object on Kenotex", counters("tart")),
+            ("not an object", []), ("missing group", {"field": [1, 1]}),
+            ("extra group", {**counters("tart"), "unexpected": [0, 0]}),
+            *(("bad intent pair", {**counters("tart"), "intent": pair}) for pair in (
+                {}, "[1,1]", None, [], [1], [1, 1, 1], [True, 1], [0, True], [0.0, 1],
+                [0, 1.0], ["0", 1], [-1, 1], [0, -1], [2, 1],
+            )),
+            ("null pass exceeds field pass", {**counters("tart"), "field": [0, 3]}),
+            ("null total exceeds field total", {**counters("tart"), "field": [1, 1], "null_guard": [1, 2]}),
+            ("strict total exceeds one", {**counters("tart"), "strict_schema": [1, 2]}),
+            *(("failed call earned a pass", dict.fromkeys(counters("tart"), [0, 1]) | {group: [1, 1]})
+              for group in ("intent", "strict_schema")),
+            ("failed call earned a field pass", {**dict.fromkeys(counters("tart"), [0, 1]), "field": [1, 1]}),
+            ("failed call earned a guard pass",
+             {**dict.fromkeys(counters("tart"), [0, 1]), "field": [1, 1], "null_guard": [1, 1]}),
+        )
+        for reason, checks in variants:
+            with self.subTest(reason=reason, checks=checks):
+                document = self.raw(suite="kenotex_parse" if reason == "object on Kenotex" else SUITE)
+                row = document["rows"][0]
+                if reason == "missing member":
+                    del row["checks"]
+                else:
+                    row["checks"] = checks
+                if reason.startswith("failed call"):
+                    row.update(result=asdict(CallResult(ok=False, http_status=503, latency_ms=20,
+                                                       error_kind="http_503")),
+                               earned=0, schema_valid=False)
+                self.assert_refusal(self.write_raw("malformed.json", document))
+
+    def test_same_case_cannot_have_different_diagnostic_totals_between_models(self):
+        first = self.write_raw("first.json", self.raw())
+        second = self.raw(SECOND)
+        second["rows"][0]["checks"]["intent"] = [1, 2]
+        second["rows"][1]["checks"]["intent"] = [0, 0]
+        # The overall total is still two. Only matching each case exposes the mismatch.
+        self.assertEqual(self.publish(first)[0], 0)
+        self.board_path.write_bytes(self.old_files[0])
+        self.markdown_path.write_bytes(self.old_files[1])
+        self.assert_refusal(first, self.write_raw("second.json", second))
+
+    def test_v1_raw_and_harness_versions_are_refused(self):
+        for key in ("schema_version", "harness_version"):
+            with self.subTest(key=key):
+                document = self.raw()
+                document[key] = 1
+                # Keep the row shape valid so only the header triggers the refusal.
+                self.assertEqual(self.publish(self.write_raw("valid.json", self.raw()))[0], 0)
+                self.board_path.write_bytes(self.old_files[0])
+                self.markdown_path.write_bytes(self.old_files[1])
+                self.assert_refusal(self.write_raw("old.json", document))

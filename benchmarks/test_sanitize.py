@@ -1,6 +1,7 @@
 from dataclasses import replace
 import json
 
+from benchmarks import HARNESS_VERSION, SCHEMA_VERSION
 from benchmarks.catalog import Model
 from benchmarks.sanitize import Corpus, SanitizationError, dump_board, validate
 from benchmarks.testkit import OfflineTestCase
@@ -33,11 +34,13 @@ def clean_board():
         "accuracy_pct": 90, "p50_ms": 120, "avg_ms": 120, "p95_ms": 120,
         "usd_per_1k_requests": None, "usage_missing": False, "cost_estimated": False,
         "schema_valid_rate": 1, "bare_json_rate": 1, "leak_prevention_pass": None,
+        "intent_accuracy_pct": None, "field_accuracy_pct": None,
+        "hallucination_rate": None, "strict_schema_pass_rate": None,
         "meets_threshold": True, "pareto_optimal": None,
     }
     return {
-        "schema_version": 1, "generated_at": "2026-01-15T12:30:00Z",
-        "harness_version": 1, "accuracy_threshold_pct": 85.0,
+        "schema_version": SCHEMA_VERSION, "generated_at": "2026-01-15T12:30:00Z",
+        "harness_version": HARNESS_VERSION, "accuracy_threshold_pct": 85.0,
         "suites": [{"id": SUITE, "label": "KenLedger parse", "case_count": 1, "repeats": 1,
                     "fixture_digest": "abcdef123456"}],
         "models": [{
@@ -64,7 +67,7 @@ class SanitizeTests(OfflineTestCase):
         board = clean_board()
         corpus = replace(CORPUS, outputs=(OUTPUT, "Selected " + MODEL.id))
         markdown = MARKDOWN + "\nModel ID " + MODEL.id + "\n"
-        validate(board, markdown, catalog={MODEL.id: MODEL}, corpus=corpus, secrets=(LOADED,))
+        self.assert_accepted(board, markdown=markdown, corpus=corpus)
         encoded = dump_board(board)
         self.assertTrue(encoded.startswith('{\n  "'))
         self.assertTrue(encoded.endswith("\n"))
@@ -155,3 +158,52 @@ class SanitizeTests(OfflineTestCase):
         ):
             with self.subTest(source=source):
                 self.assert_refused(board, corpus=corpus, planted=planted)
+
+    def assert_accepted(self, board, *, markdown=MARKDOWN, corpus=CORPUS):
+        try:
+            validate(board, markdown, catalog={MODEL.id: MODEL}, corpus=corpus, secrets=(LOADED,))
+        except SanitizationError as error:
+            self.fail(f"Valid board rejected: {error}")
+
+    def test_diagnostic_fields_are_required_nullable_and_range_checked(self):
+        fields = {
+            "intent_accuracy_pct": 100, "field_accuracy_pct": 100,
+            "hallucination_rate": 1, "strict_schema_pass_rate": 1,
+        }
+        for key, high in fields.items():
+            for value in (None, 0, high, high / 3):
+                with self.subTest(key=key, accepted=value):
+                    board = clean_board()
+                    precision = 2 if high == 100 else 4
+                    board["models"][0]["results"][SUITE][key] = None if value is None else round(value, precision)
+                    self.assert_accepted(board)
+            for value in (-0.01, high + 0.01, True, False, "0", [], {}, float("nan"), float("inf")):
+                with self.subTest(key=key, refused=value):
+                    board = clean_board()
+                    board["models"][0]["results"][SUITE][key] = value
+                    self.assert_refused(board)
+            with self.subTest(key=key, missing=True):
+                board = clean_board()
+                del board["models"][0]["results"][SUITE][key]
+                self.assert_refused(board)
+
+    def test_kenotex_diagnostics_must_all_be_null_even_with_a_legacy_harness(self):
+        board = clean_board()
+        board["harness_version"] = 1
+        board["suites"][0].update(id="kenotex_parse", label="Kenotex parse")
+        results = board["models"][0]["results"]
+        results["kenotex_parse"], results[SUITE] = results[SUITE], None
+        self.assert_accepted(board)
+        for key in ("intent_accuracy_pct", "field_accuracy_pct", "hallucination_rate", "strict_schema_pass_rate"):
+            with self.subTest(key=key):
+                results["kenotex_parse"][key] = 0
+                self.assert_refused(board)
+                results["kenotex_parse"][key] = None
+
+    def test_schema_version_one_is_refused_even_with_valid_v1_shape(self):
+        board = clean_board()
+        board["schema_version"] = 1
+        board["harness_version"] = 1
+        for key in ("intent_accuracy_pct", "field_accuracy_pct", "hallucination_rate", "strict_schema_pass_rate"):
+            del board["models"][0]["results"][SUITE][key]
+        self.assert_refused(board)

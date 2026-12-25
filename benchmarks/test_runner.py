@@ -1,4 +1,5 @@
 """RU1: the run command, from a temporary checkout with invented models, cases and keys."""
+from dataclasses import replace
 import contextlib
 import io
 import json
@@ -9,8 +10,9 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from benchmarks import HARNESS_VERSION, keystore, providers, runner
+from benchmarks import HARNESS_VERSION, SCHEMA_VERSION, keystore, providers, runner, suites
 from benchmarks.catalog import load_catalog, request_fingerprint
+from benchmarks.raw_documents import RAW_SCHEMA_VERSION
 from benchmarks.testkit import OfflineTestCase
 
 KEYS = {"OPENAI_API_KEY": "invented-openai-key", "ANTHROPIC_API_KEY": "invented-anthropic-key"}
@@ -123,7 +125,7 @@ class RunnerTest(OfflineTestCase):
             self.assertNotIn(value, text + out)
         raw = json.loads(text)
         self.assertEqual((raw["schema_version"], raw["kind"], raw["harness_version"], raw["complete"], raw["partial"],
-                          raw["repeats"]), (1, "parse-raw", HARNESS_VERSION, True, False, 2))
+                          raw["repeats"]), (RAW_SCHEMA_VERSION, "parse-raw", HARNESS_VERSION, True, False, 2))
         self.assertEqual(raw["suites"]["kenotex_parse"]["cases"],
                          [{name: case[name] for name in ("id", "system_prompt", "input")} for case in KENOTEX_CASES])
         catalog = load_catalog(root / "benchmarks" / "models.json")
@@ -209,3 +211,66 @@ class RunnerTest(OfflineTestCase):
                          transport=lambda *_: providers.HttpResponse(200, {}, odd))
         row = json.loads(self.raw_files(root)[0].read_text())["rows"][0]
         self.assertEqual((code, row["earned"], row["issues"]), (0, 0.0, ["scorer failed: TypeError"]))
+
+    def test_v2_version_constants(self):
+        self.assertEqual((HARNESS_VERSION, SCHEMA_VERSION, RAW_SCHEMA_VERSION), (2, 2, 2))
+
+    def test_raw_diagnostics_distinguish_suites_and_failed_calls(self):
+        root = make_root(self.folder)
+        ledger_case = KENLEDGER_CASES[0]
+        expected = {**ledger_case["expected"], "date_null": True}
+        (root / "kenledger.json").write_text(json.dumps([dict(ledger_case, expected=expected)]))
+        ledger_calls = []
+
+        def transport(request, timeout):
+            if b"teapots" in request.body:
+                ledger_calls.append(request)
+                if len(ledger_calls) == 2:
+                    return providers.HttpResponse(500, {}, b"unavailable")
+            return good_transport(request, timeout)
+
+        code, _, error = run(root, "--model", "alpha", "--repeats", "2", transport=transport)
+        self.assertEqual(code, 1, error)
+        raw = json.loads(self.raw_files(root)[0].read_text())
+        self.assertEqual(raw["schema_version"], RAW_SCHEMA_VERSION)
+        self.assertTrue(raw["complete"])
+        for row in raw["rows"]:
+            with self.subTest(suite=row["suite"], case=row["case_id"], round=row["round"]):
+                self.assertIn("checks", row)
+                if row["suite"] == "kenotex_parse":
+                    self.assertIsNone(row["checks"])
+                else:
+                    passed = int(row["round"] == 1)
+                    self.assertEqual(row["checks"], {
+                        "intent": [passed, 1], "field": [2 * passed, 2],
+                        "null_guard": [passed, 1], "strict_schema": [0, 0],
+                    })
+
+    def test_scorer_or_diagnose_exception_persists_missing_answer_counters_and_continues(self):
+        suite_id = "kenledger_parse"
+        suite = suites.SUITES[suite_id]
+        for failing in ("score", "diagnose"):
+            with self.subTest(failing=failing), tempfile.TemporaryDirectory() as folder:
+                root = make_root(folder)
+                calls = []
+                original = getattr(suite, failing)
+
+                def fail_once(answer, *args):
+                    if answer and answer.get("intent") == "record":
+                        calls.append(answer)
+                        if len(calls) == 1:
+                            raise RuntimeError("synthetic failure")
+                    return original(answer, *args)
+
+                with mock.patch.dict(suites.SUITES, {suite_id: replace(suite, **{failing: fail_once})}):
+                    run(root, "--model", "alpha", "--suite", suite_id, "--repeats", "2")
+                raw = json.loads(self.raw_files(root)[0].read_text())
+                self.assertTrue(raw["complete"])
+                self.assertEqual(len(raw["rows"]), 2)
+                first, second = raw["rows"]
+                self.assertEqual(first.get("checks"), {
+                    "intent": [0, 1], "field": [0, 1], "null_guard": [0, 0], "strict_schema": [0, 0],
+                })
+                self.assertEqual(second.get("checks"), {
+                    "intent": [1, 1], "field": [1, 1], "null_guard": [0, 0], "strict_schema": [0, 0],
+                })

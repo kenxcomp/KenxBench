@@ -47,3 +47,45 @@ class FixtureTests(OfflineTestCase):
                     load_cases(str(self.path), "dump_test_fixtures")
                 self.assertNotIn(self.case["system_prompt"], str(caught.exception))
                 self.assertNotIn("lime tart", str(caught.exception))
+
+    def test_v2_expectations_load_only_usable_values_without_echoing_invalid_values(self):
+        marker = "Saffron Observatory"
+        variants = (
+            *((key, ("Juniper",), (7, "", [marker])) for key in (
+                "book_name", "initial_account_name", "initial_account_kind", "target_kind",
+                "target_name", "target_currency", "source_book_name", "source_account_name",
+                "destination_book_name", "destination_account_name", "account_name", "account_kind",
+            )),
+            *((key, (True,), (False, 1, marker)) for key in (
+                "currency_null", "book_name_null", "initial_account_name_null",
+                "initial_account_kind_null", "initial_balance_null", "initial_is_debt_null",
+                "target_currency_null", "strict_intent_schema",
+            )),
+            *((key, (0, 1.25), (True, "1.25", float("nan"), float("inf"), marker)) for key in (
+                "initial_balance", "balance", "credit_limit",
+            )),
+            *((key, (3,), (True, 3.0, "3", marker)) for key in ("statement_day", "due_day")),
+            *((key, (True, False), (0, 1, "true", marker)) for key in ("initial_is_debt", "is_debt")),
+            ("category_index_in", ([11, 12],), ([], [11, True], [11, 12.0], [marker], marker)),
+            ("forbid_keys", (["bookName"],), ([], ["intent"], ["bookName", "intent"], [""], [7], marker)),
+            ("allowed_keys", (["intent"], ["intent", "note"]),
+             ([], ["note"], ["intent", ""], ["intent", 7], [marker], marker)),
+        )
+        for key, usable, unusable in variants:
+            for value, valid in (*((v, True) for v in usable), *((v, False) for v in unusable)):
+                with self.subTest(key=key, value=value):
+                    cases = [dict(self.case, expected={key: value})]
+                    self.path.write_text(json.dumps(cases), encoding="utf-8")
+                    if valid:
+                        try:
+                            actual = load_cases(str(self.path), "dump_test_fixtures")
+                        except FixtureError:
+                            self.fail(f"Usable expectation rejected: {key}")
+                        self.assertEqual(actual, cases)
+                    else:
+                        with self.assertRaises(FixtureError) as caught:
+                            load_cases(str(self.path), "dump_test_fixtures")
+                        message = str(caught.exception)
+                        self.assertRegex(message, r"\b1\b")
+                        self.assertIn(key, message)
+                        self.assertNotIn(marker, message)
