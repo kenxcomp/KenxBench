@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-24T17:13:33Z",
-  "harness_version": 1,
+  "generated_at": "2026-12-25T17:08:55Z",
+  "harness_version": 2,
   "accuracy_threshold_pct": 85.0,
   "suites": [
     {
@@ -10,6 +10,13 @@
       "case_count": 15,
       "repeats": 3,
       "fixture_digest": "cd5fec8f323f"
+    },
+    {
+      "id": "kenledger_parse",
+      "label": "KenLedger parse",
+      "case_count": 31,
+      "repeats": 3,
+      "fixture_digest": "32bacb3b813b"
     }
   ],
   "models": [
@@ -25,26 +32,46 @@
       "results": {
         "kenotex_parse": {
           "requests": 45,
-          "successes": 44,
-          "error_rate": 0.0222,
-          "accuracy_pct": 92.16,
-          "p50_ms": 2298,
-          "avg_ms": 2325,
-          "p95_ms": 2654,
-          "usd_per_1k_requests": 1.448349,
+          "successes": 45,
+          "error_rate": 0.0,
+          "accuracy_pct": 94.77,
+          "p50_ms": 1642,
+          "avg_ms": 1737,
+          "p95_ms": 2299,
+          "usd_per_1k_requests": 1.442371,
           "usage_missing": false,
           "cost_estimated": false,
-          "schema_valid_rate": 0.9778,
+          "schema_valid_rate": 1.0,
           "bare_json_rate": 0.9333,
-          "leak_prevention_pass": false,
+          "leak_prevention_pass": true,
           "intent_accuracy_pct": null,
           "field_accuracy_pct": null,
           "hallucination_rate": null,
           "strict_schema_pass_rate": null,
-          "meets_threshold": false,
-          "pareto_optimal": null
+          "meets_threshold": true,
+          "pareto_optimal": false
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 1586,
+          "avg_ms": 1652,
+          "p95_ms": 2037,
+          "usd_per_1k_requests": 0.416568,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 100.0,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        }
       }
     },
     {
@@ -62,10 +89,10 @@
           "successes": 45,
           "error_rate": 0.0,
           "accuracy_pct": 100.0,
-          "p50_ms": 692,
-          "avg_ms": 876,
-          "p95_ms": 1735,
-          "usd_per_1k_requests": 2.8491,
+          "p50_ms": 676,
+          "avg_ms": 714,
+          "p95_ms": 959,
+          "usd_per_1k_requests": 2.84958,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
@@ -78,7 +105,27 @@
           "meets_threshold": true,
           "pareto_optimal": true
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 446,
+          "avg_ms": 475,
+          "p95_ms": 638,
+          "usd_per_1k_requests": 0.789706,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 100.0,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        }
       }
     },
     {
@@ -93,17 +140,17 @@
       "results": {
         "kenotex_parse": {
           "requests": 45,
-          "successes": 45,
-          "error_rate": 0.0,
-          "accuracy_pct": 95.42,
-          "p50_ms": 2172,
-          "avg_ms": 2326,
-          "p95_ms": 3294,
-          "usd_per_1k_requests": 3.260984,
+          "successes": 44,
+          "error_rate": 0.0222,
+          "accuracy_pct": 93.46,
+          "p50_ms": 2068,
+          "avg_ms": 2040,
+          "p95_ms": 2234,
+          "usd_per_1k_requests": 3.241929,
           "usage_missing": false,
           "cost_estimated": false,
-          "schema_valid_rate": 1.0,
-          "bare_json_rate": 0.1333,
+          "schema_valid_rate": 0.9778,
+          "bare_json_rate": 0.1778,
           "leak_prevention_pass": true,
           "intent_accuracy_pct": null,
           "field_accuracy_pct": null,
@@ -112,7 +159,27 @@
           "meets_threshold": true,
           "pareto_optimal": false
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 99.6,
+          "p50_ms": 1724,
+          "avg_ms": 1722,
+          "p95_ms": 1814,
+          "usd_per_1k_requests": 0.889009,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 99.66,
+          "hallucination_rate": 0.0101,
+          "strict_schema_pass_rate": 0.9892,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        }
       }
     },
     {
@@ -129,15 +196,15 @@
           "requests": 45,
           "successes": 45,
           "error_rate": 0.0,
-          "accuracy_pct": 100.0,
-          "p50_ms": 4123,
-          "avg_ms": 5456,
-          "p95_ms": 12405,
-          "usd_per_1k_requests": 7.765267,
+          "accuracy_pct": 99.35,
+          "p50_ms": 3887,
+          "avg_ms": 4776,
+          "p95_ms": 8161,
+          "usd_per_1k_requests": 7.74285,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
-          "bare_json_rate": 0.8,
+          "bare_json_rate": 0.6889,
           "leak_prevention_pass": true,
           "intent_accuracy_pct": null,
           "field_accuracy_pct": null,
@@ -146,7 +213,27 @@
           "meets_threshold": true,
           "pareto_optimal": false
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 2787,
+          "avg_ms": 3890,
+          "p95_ms": 9780,
+          "usd_per_1k_requests": 2.206379,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 100.0,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        }
       }
     },
     {
@@ -164,10 +251,10 @@
           "successes": 45,
           "error_rate": 0.0,
           "accuracy_pct": 95.42,
-          "p50_ms": 2011,
-          "avg_ms": 2258,
-          "p95_ms": 3711,
-          "usd_per_1k_requests": 1.451623,
+          "p50_ms": 2252,
+          "avg_ms": 2180,
+          "p95_ms": 3076,
+          "usd_per_1k_requests": 1.45637,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
@@ -180,7 +267,27 @@
           "meets_threshold": true,
           "pareto_optimal": false
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 99.8,
+          "p50_ms": 1403,
+          "avg_ms": 1715,
+          "p95_ms": 3682,
+          "usd_per_1k_requests": 0.428485,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 99.66,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        }
       }
     },
     {
@@ -197,11 +304,11 @@
           "requests": 45,
           "successes": 45,
           "error_rate": 0.0,
-          "accuracy_pct": 100.0,
-          "p50_ms": 2739,
-          "avg_ms": 2843,
-          "p95_ms": 3696,
-          "usd_per_1k_requests": 0.946991,
+          "accuracy_pct": 99.35,
+          "p50_ms": 2579,
+          "avg_ms": 2649,
+          "p95_ms": 3380,
+          "usd_per_1k_requests": 0.946891,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
@@ -214,7 +321,27 @@
           "meets_threshold": true,
           "pareto_optimal": true
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 1674,
+          "avg_ms": 1733,
+          "p95_ms": 2243,
+          "usd_per_1k_requests": 0.272099,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 100.0,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        }
       }
     },
     {
@@ -232,10 +359,10 @@
           "successes": 45,
           "error_rate": 0.0,
           "accuracy_pct": 96.08,
-          "p50_ms": 1406,
-          "avg_ms": 1519,
-          "p95_ms": 2280,
-          "usd_per_1k_requests": 0.702111,
+          "p50_ms": 1425,
+          "avg_ms": 1543,
+          "p95_ms": 2510,
+          "usd_per_1k_requests": 0.701481,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
@@ -248,7 +375,27 @@
           "meets_threshold": true,
           "pareto_optimal": true
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 99.4,
+          "p50_ms": 867,
+          "avg_ms": 1048,
+          "p95_ms": 2282,
+          "usd_per_1k_requests": 0.193911,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 98.98,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        }
       }
     },
     {
@@ -265,11 +412,11 @@
           "requests": 45,
           "successes": 45,
           "error_rate": 0.0,
-          "accuracy_pct": 96.73,
-          "p50_ms": 2153,
-          "avg_ms": 2281,
-          "p95_ms": 4058,
-          "usd_per_1k_requests": 1.193635,
+          "accuracy_pct": 97.39,
+          "p50_ms": 2380,
+          "avg_ms": 2449,
+          "p95_ms": 3154,
+          "usd_per_1k_requests": 1.194387,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
@@ -282,7 +429,27 @@
           "meets_threshold": true,
           "pareto_optimal": true
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 99.6,
+          "p50_ms": 1579,
+          "avg_ms": 1641,
+          "p95_ms": 2544,
+          "usd_per_1k_requests": 0.329313,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 100.0,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 0.9892,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        }
       }
     },
     {
@@ -300,10 +467,10 @@
           "successes": 45,
           "error_rate": 0.0,
           "accuracy_pct": 100.0,
-          "p50_ms": 3118,
-          "avg_ms": 3248,
-          "p95_ms": 4965,
-          "usd_per_1k_requests": 1.324941,
+          "p50_ms": 2584,
+          "avg_ms": 2701,
+          "p95_ms": 4331,
+          "usd_per_1k_requests": 1.324736,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
@@ -314,9 +481,29 @@
           "hallucination_rate": null,
           "strict_schema_pass_rate": null,
           "meets_threshold": true,
-          "pareto_optimal": false
+          "pareto_optimal": true
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 100.0,
+          "p50_ms": 1085,
+          "avg_ms": 1164,
+          "p95_ms": 2133,
+          "usd_per_1k_requests": 0.370442,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 100.0,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": true
+        }
       }
     },
     {
@@ -333,11 +520,11 @@
           "requests": 45,
           "successes": 45,
           "error_rate": 0.0,
-          "accuracy_pct": 100.0,
-          "p50_ms": 2060,
-          "avg_ms": 2155,
-          "p95_ms": 2962,
-          "usd_per_1k_requests": 1.373043,
+          "accuracy_pct": 98.04,
+          "p50_ms": 2103,
+          "avg_ms": 2294,
+          "p95_ms": 3626,
+          "usd_per_1k_requests": 1.370732,
           "usage_missing": false,
           "cost_estimated": false,
           "schema_valid_rate": 1.0,
@@ -350,7 +537,27 @@
           "meets_threshold": true,
           "pareto_optimal": true
         },
-        "kenledger_parse": null
+        "kenledger_parse": {
+          "requests": 93,
+          "successes": 93,
+          "error_rate": 0.0,
+          "accuracy_pct": 99.8,
+          "p50_ms": 1152,
+          "avg_ms": 1195,
+          "p95_ms": 1751,
+          "usd_per_1k_requests": 0.387179,
+          "usage_missing": false,
+          "cost_estimated": false,
+          "schema_valid_rate": 1.0,
+          "bare_json_rate": 1.0,
+          "leak_prevention_pass": null,
+          "intent_accuracy_pct": 100.0,
+          "field_accuracy_pct": 99.66,
+          "hallucination_rate": 0.0,
+          "strict_schema_pass_rate": 1.0,
+          "meets_threshold": true,
+          "pareto_optimal": false
+        }
       }
     }
   ]
