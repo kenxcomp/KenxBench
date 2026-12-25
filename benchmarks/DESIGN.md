@@ -364,8 +364,9 @@ python3 -m benchmarks.publish --check
   have changed in the catalog since the run. A case must also have the same points and the same check
   totals for every model.
 - `checks` is refused unless it is null exactly for a suite without groups, and otherwise holds exactly the
-  four groups as integer pairs with `0 <= passed <= total`, `null_guard` within `field`, a strict total
-  of 0 or 1, and nothing passed on a failed call.
+  four groups as integer pairs with `0 <= passed <= total`, a strict total of 0 or 1, and nothing passed
+  on a failed call. The passed and the failed guards must each fit within those of `field`. Leaving out
+  `null_guard`, the groups may not pass more than the row earned or count more than it could earn.
 - A raw file from an older harness is refused. A published board from an older harness stays valid, so
   the first publish after a harness change needs a new run of every suite that should stay on the board.
 - Models sort by ID. The Markdown is rendered only from the validated JSON, one table per suite.

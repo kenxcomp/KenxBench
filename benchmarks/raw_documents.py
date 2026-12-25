@@ -103,13 +103,19 @@ def _is_counter(value: object) -> bool:
     return isinstance(value, list) and len(value) == 2 and all(map(_is_count, value)) and value[0] <= value[1]
 
 
-def _is_checks(checks: object, answered: bool) -> bool:
+def _is_checks(checks: object, row: dict) -> bool:
+    """Need a row whose score and call result are already valid."""
     if not _has_keys(checks, set(CHECK_GROUPS)) or not all(map(_is_counter, checks.values())):
         return False
+    (guards_passed, guards), (fields_passed, every_field) = checks["null_guard"], checks["field"]
+    # Every guard is also a field check, so its passes and its failures must both be found there.
+    # The other groups are disjoint, and each of their checks is worth at least one point of the row.
+    passed, total = (sum(checks[name][index] for name in CHECK_GROUPS if name != "null_guard") for index in (0, 1))
     return (
-        all(guards <= every for guards, every in zip(checks["null_guard"], checks["field"]))
+        guards_passed <= fields_passed and guards - guards_passed <= every_field - fields_passed
         and checks["strict_schema"][1] <= 1
-        and (answered or not any(passed for passed, _ in checks.values()))
+        and passed <= row["earned"] and total <= row["possible"]
+        and (row["result"]["ok"] or passed == 0)
     )
 
 
@@ -129,7 +135,7 @@ def _check_rows(doc: dict, where: str) -> None:
                 and row["earned"] <= row["possible"] and row["possible"] > 0, place, "malformed score")
         require(isinstance(row["issues"], list), place, "malformed issues")
         require(row["checks"] is None if SUITES[row["suite"]].diagnose is None
-                else _is_checks(row["checks"], answered=row["result"]["ok"]), place, "malformed check counters")
+                else _is_checks(row["checks"], row), place, "malformed check counters")
         seen.add((row["model"], row["suite"], row["case_id"], row["round"]))
     wanted = {
         (model, suite, case["id"], round_number)

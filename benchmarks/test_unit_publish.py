@@ -109,6 +109,7 @@ class BuildTest(PublishCase):
         ledger[0]["checks"]["intent"] = [0, 1]
         for row in self.doc["rows"]:
             if row["suite"] == "kenledger_parse":
+                row.update(earned=3.0, possible=4.0)
                 row["checks"].update(field=[2, 3], null_guard=[1, 2])
         board = publish.build_board([self.doc], self.catalog)
         results = board["models"][0]["results"]
