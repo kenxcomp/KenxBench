@@ -298,8 +298,8 @@ python3 -m benchmarks.runner --suite kenotex_parse --model MODEL_ID --repeats 3
 - It stores the harness version, `complete`, `partial`, per-suite fixture digest and case texts,
   and for each call the model, request fingerprint, case, round, `CallResult`, score, issues and
   `checks`: `[passed, total]` per check group, or null for a suite without groups.
-- The raw file format is version 2. If scoring or counting fails on an odd answer, the row records the
-  points and counters of a missing answer, and the run goes on.
+- The raw file format is version 2. An odd answer that breaks the scorer earns nothing and gets the
+  counters of a missing answer. If only the counting breaks, the points stay. The run goes on.
 - The exit code is nonzero if any call failed.
 
 ## Metrics
