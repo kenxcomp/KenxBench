@@ -7,10 +7,8 @@ import fcntl
 import json
 import math
 import os
-import re
 import sys
 import tempfile
-from dataclasses import fields
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterator, Mapping
@@ -18,133 +16,13 @@ from typing import Callable, Iterator, Mapping
 from benchmarks import HARNESS_VERSION, ROOT, SCHEMA_VERSION, keystore
 from benchmarks.catalog import CatalogError, Model, load_catalog, request_fingerprint
 from benchmarks.metrics import Sample, aggregate, with_flags
-from benchmarks.providers import CallResult
+from benchmarks.raw_documents import PublishError, check_documents, require
 from benchmarks.sanitize import Corpus, SanitizationError, dump_board, string_leaves, validate
 from benchmarks.suites import SUITES
 
 DEFAULT_THRESHOLD = 85.0
 BOARD_JSON = "published/leaderboard.json"
 BOARD_MARKDOWN = "published/leaderboard.md"
-
-_DOCUMENT_KEYS = {"schema_version", "kind", "harness_version", "started_at", "complete", "partial",
-                  "repeats", "suites", "models", "rows"}
-_ROW_KEYS = {"suite", "model", "case_id", "round", "result", "schema_valid", "leak_pass",
-             "earned", "possible", "issues"}
-_RESULT_KEYS = {item.name for item in fields(CallResult)}
-
-
-class PublishError(ValueError):
-    """The raw files cannot form a fair board. The message never quotes case text."""
-
-
-# ---- raw documents ----
-
-def _require(condition: object, where: str, rule: str) -> None:
-    if not condition:
-        raise PublishError(f"{where}: {rule}")
-
-
-def _is_count(value: object, low: int = 0) -> bool:
-    return type(value) is int and value >= low
-
-
-def _is_points(value: object) -> bool:
-    return type(value) in (int, float) and 0 <= value <= 1e6
-
-
-def _is_text(value: object) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _has_keys(value: object, keys: set[str]) -> bool:
-    return isinstance(value, dict) and set(value) == keys
-
-
-def _check_header(doc: object, where: str) -> None:
-    _require(_has_keys(doc, _DOCUMENT_KEYS), where, "is not a raw result file of this harness")
-    _require(type(doc["schema_version"]) is int and doc["schema_version"] == 1 and doc["kind"] == "parse-raw",
-             where, "has an unknown raw format")
-    _require(type(doc["harness_version"]) is int and doc["harness_version"] == HARNESS_VERSION, where,
-             "was written by another harness version; run it again")
-    _require(isinstance(doc["started_at"], str), where, "started_at must be a string")
-    _require(doc["complete"] is True, where, "the run did not finish")
-    _require(doc["partial"] is False, where, "the run covers only some of the cases")
-    _require(_is_count(doc["repeats"], 1), where, "repeats must be a positive integer")
-
-
-def _check_suites(suites: object, where: str) -> None:
-    _require(isinstance(suites, dict) and suites and set(suites) <= set(SUITES), where, "names no or unknown suites")
-    for suite_id, entry in suites.items():
-        place = f"{where}, {suite_id}"
-        _require(_has_keys(entry, {"fixture_digest", "case_count", "cases"}), place, "malformed suite entry")
-        digest, cases = entry["fixture_digest"], entry["cases"]
-        _require(isinstance(digest, str) and re.fullmatch("[0-9a-f]{12}", digest), place, "malformed digest")
-        _require(isinstance(cases, list) and cases, place, "case texts are missing")
-        for case in cases:
-            _require(_has_keys(case, {"id", "system_prompt", "input"}) and all(map(_is_text, case.values())),
-                     place, "a case text is missing")
-        _require(len({case["id"] for case in cases}) == len(cases), place, "a case appears twice")
-        _require(type(entry["case_count"]) is int and entry["case_count"] == len(cases), place,
-                 "case_count does not match the cases")
-
-
-def _check_models(models: object, where: str) -> None:
-    _require(isinstance(models, dict) and models, where, "names no models")
-    for entry in models.values():
-        _require(_has_keys(entry, {"request_fingerprint"}) and isinstance(entry["request_fingerprint"], str),
-                 where, "malformed model entry")
-
-
-def _is_result(result: object) -> bool:
-    if not _has_keys(result, _RESULT_KEYS):
-        return False
-    tokens = (result["input_tokens"], result["output_tokens"])
-    if result["ok"] is True:
-        # Without its text a successful answer could not be compared with the board.
-        outcome = result["error_kind"] is None and isinstance(result["answer"], dict) and _is_text(result["text"])
-    else:
-        outcome = result["ok"] is False and _is_text(result["error_kind"]) and result["answer"] is None
-    return (
-        outcome
-        and (result["http_status"] is None or _is_count(result["http_status"]))
-        and _is_count(result["latency_ms"]) and _is_count(result["attempts"], 1)
-        and (tokens == (None, None) or all(map(_is_count, tokens)))
-        and isinstance(result["bare_json"], bool)
-        and all(result[name] is None or isinstance(result[name], str) for name in ("text", "error_detail"))
-    )
-
-
-def _check_rows(doc: dict, where: str) -> None:
-    _require(isinstance(doc["rows"], list), where, "rows must be a list")
-    seen = set()
-    for number, row in enumerate(doc["rows"], start=1):
-        place = f"{where}, row {number}"
-        _require(_has_keys(row, _ROW_KEYS), place, "malformed row")
-        _require(all(isinstance(row[name], str) for name in ("suite", "model", "case_id")) and _is_count(row["round"], 1),
-                 place, "malformed identity")
-        _require(_is_result(row["result"]), place, "malformed call result")
-        _require(isinstance(row["schema_valid"], bool)
-                 and (row["leak_pass"] is None or isinstance(row["leak_pass"], bool)), place, "malformed gate")
-        _require(_is_points(row["earned"]) and _is_points(row["possible"])
-                 and row["earned"] <= row["possible"] and row["possible"] > 0, place, "malformed score")
-        _require(isinstance(row["issues"], list), place, "malformed issues")
-        seen.add((row["model"], row["suite"], row["case_id"], row["round"]))
-    wanted = {
-        (model, suite, case["id"], round_number)
-        for model in doc["models"] for suite, entry in doc["suites"].items()
-        for case in entry["cases"] for round_number in range(1, doc["repeats"] + 1)
-    }
-    _require(seen == wanted and len(doc["rows"]) == len(wanted), where,
-             "rows are not exactly one per model, suite, case and round")
-
-
-def _check_documents(raw_docs: list[dict]) -> None:
-    for number, doc in enumerate(raw_docs, start=1):
-        where = f"raw file {number}"
-        _check_header(doc, where)
-        _check_suites(doc["suites"], where)
-        _check_models(doc["models"], where)
-        _check_rows(doc, where)
 
 
 # ---- board ----
@@ -153,9 +31,9 @@ def _check_settings(raw_docs: list[dict], catalog: Mapping[str, Model]) -> None:
     for number, doc in enumerate(raw_docs, start=1):
         for position, (model_id, entry) in enumerate(doc["models"].items(), start=1):
             where = f"raw file {number}, model {position}"
-            _require(model_id in catalog, where, "is not in the catalog")
-            _require(entry["request_fingerprint"] == request_fingerprint(catalog[model_id]), where,
-                     "has other request settings in the catalog now; run it again")
+            require(model_id in catalog, where, "is not in the catalog")
+            require(entry["request_fingerprint"] == request_fingerprint(catalog[model_id]), where,
+                    "has other request settings in the catalog now; run it again")
 
 
 def _merge_suites(raw_docs: list[dict]) -> list[dict]:
@@ -165,8 +43,8 @@ def _merge_suites(raw_docs: list[dict]) -> list[dict]:
         for suite_id, entry in doc["suites"].items():
             facts = {"id": suite_id, "label": SUITES[suite_id].label, "case_count": entry["case_count"],
                      "repeats": doc["repeats"], "fixture_digest": entry["fixture_digest"]}
-            _require(merged.setdefault(suite_id, facts) == facts, suite_id,
-                     "the runs differ in cases or repeats and cannot be compared")
+            require(merged.setdefault(suite_id, facts) == facts, suite_id,
+                    "the runs differ in cases or repeats and cannot be compared")
     return [merged[suite_id] for suite_id in SUITES if suite_id in merged]
 
 
@@ -176,8 +54,8 @@ def _check_same_spec(raw_docs: list[dict]) -> None:
     for doc in raw_docs:
         for row in doc["rows"]:
             spec = (row["possible"], row["leak_pass"] is None)
-            _require(specs.setdefault((row["suite"], row["case_id"]), spec) == spec, row["suite"],
-                     "a case is scored differently between rows")
+            require(specs.setdefault((row["suite"], row["case_id"]), spec) == spec, row["suite"],
+                    "a case is scored differently between rows")
 
 
 def _samples(raw_docs: list[dict]) -> dict[tuple[str, str], list[Sample]]:
@@ -185,7 +63,7 @@ def _samples(raw_docs: list[dict]) -> dict[tuple[str, str], list[Sample]]:
     groups: dict[tuple[str, str], list[Sample]] = {}
     for doc in raw_docs:
         pairs = {(suite, model) for suite in doc["suites"] for model in doc["models"]}
-        _require(pairs.isdisjoint(groups), "raw files", "a model and suite appear in more than one file")
+        require(pairs.isdisjoint(groups), "raw files", "a model and suite appear in more than one file")
         groups.update({pair: [] for pair in pairs})
         for row in doc["rows"]:
             result = {name: row["result"][name] for name in
@@ -210,8 +88,8 @@ def _model_entry(model: Model, results: dict) -> dict:
 def build_board(raw_docs: list[dict], catalog: Mapping[str, Model], *,
                 threshold: float = DEFAULT_THRESHOLD, generated_at: str | None = None) -> dict:
     """Check and aggregate raw documents. [] gives the empty board: no suites, no models, null time."""
-    _require(type(threshold) in (int, float) and 0 <= threshold <= 100, "threshold", "must be between 0 and 100")
-    _check_documents(raw_docs)
+    require(type(threshold) in (int, float) and 0 <= threshold <= 100, "threshold", "must be between 0 and 100")
+    check_documents(raw_docs)
     _check_settings(raw_docs, catalog)
     suites = _merge_suites(raw_docs)
     _check_same_spec(raw_docs)
@@ -236,7 +114,7 @@ def build_board(raw_docs: list[dict], catalog: Mapping[str, Model], *,
 
 def collect_corpus(raw_docs: list[dict]) -> Corpus:
     """Every prompt, input and raw model text. PublishError if any row's case text is missing."""
-    _check_documents(raw_docs)
+    check_documents(raw_docs)
     cases = [case for doc in raw_docs for entry in doc["suites"].values() for case in entry["cases"]]
     outputs: dict[str, None] = {}
     for doc in raw_docs:
@@ -406,8 +284,8 @@ def _check_published(root: Path) -> None:
         raise PublishError("the published board is not valid UTF-8 text and JSON") from None
     validate(board, markdown, catalog=catalog, corpus=None, secrets=secrets)
     # Parsing drops repeated keys, so the text on disk could hold more than what was just validated.
-    _require(text == dump_board(board), BOARD_JSON, "was edited by hand; publish it again")
-    _require(markdown == render_markdown(board), BOARD_MARKDOWN, "does not match the JSON; publish it again")
+    require(text == dump_board(board), BOARD_JSON, "was edited by hand; publish it again")
+    require(markdown == render_markdown(board), BOARD_MARKDOWN, "does not match the JSON; publish it again")
     print("the published board is valid")
 
 
