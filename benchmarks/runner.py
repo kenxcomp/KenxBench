@@ -1,11 +1,11 @@
 """Run the parse suites against providers and keep the raw results locally.
 
 Rules: DESIGN.md, Running. Raw file:
-{schema_version: 1, kind: "parse-raw", harness_version, started_at, complete, partial, repeats,
+{schema_version: 2, kind: "parse-raw", harness_version, started_at, complete, partial, repeats,
  suites: {suite_id: {fixture_digest, case_count, cases: [{id, system_prompt, input}]}},
  models: {model_id: {request_fingerprint}},
  rows: [{suite, model, case_id, round, result: {CallResult fields}, schema_valid, leak_pass,
-         earned, possible, issues}]}
+         earned, possible, issues, checks: {group: [passed, total]} or null}]}
 round starts at 1. A complete file has one row per model, suite, case and round.
 """
 from __future__ import annotations
@@ -21,6 +21,7 @@ from pathlib import Path
 
 from benchmarks import HARNESS_VERSION, ROOT, keystore, providers
 from benchmarks.catalog import CatalogError, Model, load_catalog, request_fingerprint
+from benchmarks.raw_documents import RAW_SCHEMA_VERSION
 from benchmarks.suites import SUITES, Suite, SuiteError, fixture_digest, load_cases, max_score
 
 DEFAULT_REPEATS = 3
@@ -132,31 +133,37 @@ class RawFile:
         os.replace(self._scratch, self.path)
 
 
-def _score(suite: Suite, case: dict, result: providers.CallResult) -> tuple[float, list[str]]:
+def _score(suite: Suite, case: dict, result: providers.CallResult) -> tuple[float, list[str], dict | None]:
+    """Return (earned, issues, check counters). Nothing the scorer does may end a paid run."""
+    expected = case["expected"]
+    missing = suite.diagnose(None, expected) if suite.diagnose else None
     if result.answer is None:
-        return 0.0, [f"no answer: {result.error_kind}"]
+        return 0.0, [f"no answer: {result.error_kind}"], missing
     try:
-        earned, _, issues = suite.score(result.answer, case["expected"], case["id"])
-    except Exception as error:  # a scorer must not end a paid run because of one odd answer
-        return 0.0, [f"scorer failed: {type(error).__name__}"]
-    return earned, issues
+        earned, _, issues = suite.score(result.answer, expected, case["id"])
+    except Exception as error:
+        return 0.0, [f"scorer failed: {type(error).__name__}"], missing
+    try:
+        return earned, issues, suite.diagnose(result.answer, expected) if suite.diagnose else None
+    except Exception as error:
+        return earned, [*issues, f"diagnose failed: {type(error).__name__}"], missing
 
 
 def _row(plan: SuitePlan, model: Model, case: dict, round_number: int, result: providers.CallResult) -> dict:
     suite = plan.suite
-    earned, issues = _score(suite, case, result)
+    earned, issues, checks = _score(suite, case, result)
     return {
         "suite": suite.id, "model": model.id, "case_id": case["id"], "round": round_number,
         "result": {item.name: getattr(result, item.name) for item in fields(result)},
         "schema_valid": suite.is_valid_answer(result.answer),
         "leak_pass": suite.leak_pass(case["expected"], result.answer),
-        "earned": earned, "possible": max_score(suite, case), "issues": issues,
+        "earned": earned, "possible": max_score(suite, case), "issues": issues, "checks": checks,
     }
 
 
 def _document(started: datetime, models: list[Model], plans: list[SuitePlan], repeats: int) -> dict:
     return {
-        "schema_version": 1, "kind": "parse-raw", "harness_version": HARNESS_VERSION,
+        "schema_version": RAW_SCHEMA_VERSION, "kind": "parse-raw", "harness_version": HARNESS_VERSION,
         "started_at": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "complete": False, "partial": any(plan.partial for plan in plans), "repeats": repeats,
         "suites": {plan.suite.id: {

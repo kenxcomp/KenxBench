@@ -4,14 +4,19 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass
+from typing import Mapping, Sequence
 
 from benchmarks.catalog import Pricing
 
+CHECK_GROUPS = ("intent", "field", "null_guard", "strict_schema")
+# One per check group. They describe an answer and never enter FLAG_FIELDS.
+DIAGNOSTIC_FIELDS = ("intent_accuracy_pct", "field_accuracy_pct", "hallucination_rate", "strict_schema_pass_rate")
 MEASURED_FIELDS = (
     "requests", "successes", "error_rate", "accuracy_pct",
     "p50_ms", "avg_ms", "p95_ms",
     "usd_per_1k_requests", "usage_missing", "cost_estimated",
     "schema_valid_rate", "bare_json_rate", "leak_prevention_pass",
+    *DIAGNOSTIC_FIELDS,
 )
 FLAG_FIELDS = ("meets_threshold", "pareto_optimal")
 
@@ -29,6 +34,7 @@ class Sample:
     earned: float
     possible: float
     leak_pass: bool | None  # None: not a leak case
+    checks: Mapping[str, Sequence[int]] | None = None  # [passed, total] per CHECK_GROUPS; None: not measured
 
 
 def _has_usage(sample: Sample) -> bool:
@@ -58,6 +64,20 @@ def _cost(samples: list[Sample], pricing: Pricing | None) -> dict:
     return {"usd_per_1k_requests": cost, "usage_missing": missing, "cost_estimated": missing and cost is not None}
 
 
+def _diagnostics(samples: list[Sample]) -> dict:
+    def share(group: str, *, failed: bool = False, scale: int = 1, places: int = 4) -> float | None:
+        counts = [sample.checks[group] for sample in samples if sample.checks is not None]
+        passed, total = (sum(pair[index] for pair in counts) for index in (0, 1))
+        return round(scale * (total - passed if failed else passed) / total, places) if total else None
+
+    return {
+        "intent_accuracy_pct": share("intent", scale=100, places=2),
+        "field_accuracy_pct": share("field", scale=100, places=2),
+        "hallucination_rate": share("null_guard", failed=True),
+        "strict_schema_pass_rate": share("strict_schema"),
+    }
+
+
 def aggregate(samples: list[Sample], pricing: Pricing | None) -> dict:
     """Return exactly MEASURED_FIELDS, rounded for the board. samples is never empty."""
     count = len(samples)
@@ -74,6 +94,7 @@ def aggregate(samples: list[Sample], pricing: Pricing | None) -> dict:
         "schema_valid_rate": round(sum(sample.schema_valid for sample in samples) / count, 4),
         "bare_json_rate": round(sum(sample.ok and sample.bare_json for sample in samples) / count, 4),
         "leak_prevention_pass": all(leaks) if leaks else None,
+        **_diagnostics(samples),
     }
     return {name: values[name] for name in MEASURED_FIELDS}
 

@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from benchmarks.catalog import Pricing
-from benchmarks.metrics import Sample, aggregate, with_flags
+from benchmarks.metrics import MEASURED_FIELDS, Sample, aggregate, with_flags
 from benchmarks.testkit import OfflineTestCase
 
 
@@ -116,3 +116,42 @@ class MetricsTests(OfflineTestCase):
                     self.assertEqual(set(result), set(flags))
                     for key, flag in flags.items():
                         self.assertIs(result[key]["pareto_optimal"], flag)
+
+    def test_diagnostics_use_check_totals_including_failed_requests_and_round(self):
+        good = replace(GOOD, checks={
+            "intent": [2, 2], "field": [4, 5], "null_guard": [1, 2], "strict_schema": [1, 1],
+        })
+        bad = replace(FAIL, checks={
+            "intent": [0, 1], "field": [0, 2], "null_guard": [0, 1], "strict_schema": [0, 1],
+        })
+        another = replace(GOOD, checks={
+            "intent": [0, 0], "field": [0, 0], "null_guard": [0, 0], "strict_schema": [0, 1],
+        })
+        fields = ("intent_accuracy_pct", "field_accuracy_pct", "hallucination_rate", "strict_schema_pass_rate")
+        self.assertEqual(MEASURED_FIELDS[-5:], ("leak_prevention_pass", *fields))
+        for samples, expected in (
+            ([good, bad, another, GOOD], (66.67, 57.14, 0.6667, 0.3333)),
+            ([bad], (0.0, 0.0, 1.0, 0.0)),
+            ([GOOD], (None, None, None, None)),
+            ([replace(GOOD, checks=dict.fromkeys(good.checks, [0, 0]))], (None, None, None, None)),
+            ([replace(good, checks={**good.checks, "strict_schema": [0, 0]})],
+             (100.0, 80.0, 0.5, None)),
+        ):
+            with self.subTest(expected=expected):
+                row = aggregate(samples, PRICE)
+                self.assertEqual({key: row[key] for key in fields if key in row}, dict(zip(fields, expected)))
+
+    def test_diagnostics_do_not_change_threshold_or_pareto(self):
+        rows = {
+            "clean": aggregate([replace(GOOD, checks={
+                "intent": [1, 1], "field": [1, 1], "null_guard": [1, 1], "strict_schema": [1, 1],
+            })], PRICE),
+            "impure": aggregate([replace(GOOD, checks={
+                "intent": [0, 1], "field": [0, 1], "null_guard": [0, 1], "strict_schema": [0, 1],
+            })], PRICE),
+        }
+        self.assertEqual([row.get("hallucination_rate") for row in rows.values()], [0.0, 1.0])
+        flags = with_flags(rows, 100)
+        for model in rows:
+            self.assertIs(flags[model]["meets_threshold"], True)
+            self.assertIs(flags[model]["pareto_optimal"], True)

@@ -1,14 +1,16 @@
 # Unified parse benchmark: locked plan
 
-Status: approved for implementation. Baseline: `c9c4d16`. Tier: tdd.
+Status: implemented, harness version 2. First version planned at `c9c4d16`. The KenLedger suite v2
+(more expectation keys, strict wire checks, four diagnostics, board schema 2) has its own agreement in
+[the v2 plan](../docs/plans/2026-12-25-kenledger-parse-suite-v2.md). Its rules are described here.
 
 One harness runs the same market LLMs against two natural-language parsing suites, Kenotex
 (todos and events) and KenLedger (bookkeeping), talking to each provider directly. It keeps full
 results on the operator's machine and publishes only a sanitized board with three axes: price,
 latency and accuracy.
 
-The next three sections are the agreement with the product owner, kept verbatim. Everything
-after them is the design that implements it.
+The next three sections are the first agreement with the product owner, kept verbatim. Everything
+after them is the current design.
 
 ## Locked Decisions
 
@@ -48,14 +50,16 @@ command line each time and never merged into an older board.
 
 | File | Owns |
 |---|---|
-| `kenledger_parse/scoring.py` | The KenLedger field scorer and its list of expectation keys |
+| `kenledger_parse/scoring.py` | The KenLedger field scorer, its list of expectation keys, and the counters per check group |
+| `kenledger_parse/wire.py` | Which wire keys each intent may use, and the purity check |
 | `kenledger_parse/fixtures.py` | Fixture protocol, loading and validation |
-| `benchmarks/suites.py` | One `Suite` record per product: loader, scorer, structural check, leak-case test |
+| `benchmarks/suites.py` | One `Suite` record per product: loader, scorer, structural check, leak-case test, optional check counters |
 | `benchmarks/catalog.py`, `models.json` | Loading and validating models, endpoints, request options, prices |
 | `benchmarks/keystore.py` | `--init-secrets`, reading keys, the git and permission guards |
 | `benchmarks/providers.py` | Both wire protocols, usage parsing, retry, JSON extraction |
-| `benchmarks/metrics.py` | Accuracy, latency, cost, gates, Pareto. Pure functions |
+| `benchmarks/metrics.py` | Accuracy, diagnostics, latency, cost, gates, Pareto. Pure functions |
 | `benchmarks/runner.py` | CLI for a run, and the raw result file |
+| `benchmarks/raw_documents.py` | The raw file version and the validation of raw files before anything is built from them |
 | `benchmarks/sanitize.py` | The publication validator. Knows nothing about how a board is built |
 | `benchmarks/publish.py` | CLI that builds, validates, renders and writes the board |
 
@@ -85,8 +89,9 @@ Both suites use one case shape. `load_cases(path, dump_test)` keeps the Kenotex 
   carry annotations in `expected`.
 - Default paths: `/tmp/kenotex_eval_fixtures.json` (existing) and
   `/tmp/kenledger_eval_fixtures.json`. `--fixtures SUITE=PATH` overrides either.
-- The KenLedger export test, proposed name `dump_kenledger_eval_fixtures`, does not exist in the
-  server repo yet. Until it does, only synthetic fixtures inside unit tests exercise this suite.
+- The KenLedger export test, `dump_kenledger_eval_fixtures`, does not exist in the server repo yet.
+  Until it does, only synthetic fixtures inside unit tests exercise this suite. What it has to cover
+  is listed under [Fixture export contract](#fixture-export-contract).
 
 ### KenLedger scorer
 
@@ -103,14 +108,103 @@ maximum depends only on `expected`. An answer that is not an object earns zero o
 | `date`, `date_null` | `dateISO` equals the `YYYY-MM-DD` value; or is absent or null |
 | `note_contains` | `note` contains the string, or every string in the list, ignoring case |
 | `installment_periods` | `periods` is that integer |
+| `book_name`, `initial_account_name`, `initial_account_kind` | `bookName`, `initialAccountName`, `initialAccountKind` equals the value exactly |
+| `target_kind`, `target_name`, `target_currency` | `targetKind`, `targetName`, `targetCurrency` equals the value exactly |
+| `source_book_name`, `source_account_name`, `destination_book_name`, `destination_account_name` | `sourceBookName`, `sourceAccountName`, `destinationBookName`, `destinationAccountName` equals the value exactly |
+| `account_name`, `account_kind` | `accountName`, `accountKind` equals the value exactly |
+| `initial_balance`, `balance`, `credit_limit` | `initialBalance`, `balance`, `creditLimit` equals the value, compared like `amount` |
+| `statement_day`, `due_day` | `statementDay`, `dueDay` is that integer |
+| `initial_is_debt`, `is_debt` | `initialIsDebt`, `isDebt` is that JSON boolean |
+| `category_index_in` | `categoryIndex` is an integer in the list. List only L2 indices, so an answer that stops at the L1 parent fails |
+| `currency_null`, `book_name_null`, `initial_account_name_null`, `initial_account_kind_null`, `initial_balance_null`, `initial_is_debt_null`, `target_currency_null` | The field is absent or null |
+| `forbid_keys` | None of the listed wire keys is present, not even as null |
+| `allowed_keys` | Every key of the answer is in the list |
+| `strict_intent_schema` | The purity check below passes |
 | `must_be_valid_object` | The structural check below passes |
 
 - Booleans never count as numbers. A numeric string is not a number.
-- A `*_null` key is earned only if the answer is an object with a non-empty `intent`, so `{}`
-  cannot collect points for saying nothing.
+- A `*_null` key, `forbid_keys` and `allowed_keys` are earned only if the answer is an object with a
+  non-empty `intent`, so `{}` cannot collect points for saying nothing.
+- The loader refuses a value whose check could never pass or never fail: a flag other than `true`, a
+  boolean where a number belongs, an empty list, `allowed_keys` without `intent`, or `forbid_keys` with it.
 - Structural check: an object, a non-empty string `intent`, and the right JSON type for each field
   in the table that is present. It does not copy server limits or cross-field rules. The board may
   therefore count an answer that the server would still reject; the limits section says so.
+
+**Purity check** (`strict_intent_schema`). It asks whether the answer uses only the wire format of the
+intent it declares:
+
+1. The declared intent is in the table below. An unknown or missing intent has no schema and fails.
+2. No key outside that row is present, whatever its value. A null cross-intent key fails too.
+3. `book_create` without a non-blank `initialAccountName` has none of `initialAccountKind`,
+   `initialBalance` and `initialIsDebt`, not even as null.
+4. `book_create` never combines `initialAccountKind: "asset"` with `initialIsDebt: true`.
+
+| Intent | Keys besides `intent` |
+|---|---|
+| `record`, `cancel` | `amount kind categoryIndex note dateISO paymentMethod suggestRecurring` |
+| `correct`, `installment` | the same plus `periods` |
+| `recurring` | `title amount currency cadence nextChargeDateISO anchorDay categoryIndex paymentMethod note` |
+| `account_create`, `account_update` | `accountName accountKind balance isDebt creditLimit statementDay dueDay currency note` |
+| `cross_book_transfer` | `amount currency dateISO note sourceBookName sourceAccountName destinationBookName destinationAccountName` |
+| `compound_create_transfer` | `amount currency dateISO note sourceBookName sourceAccountName targetName targetKind targetCurrency initialAccountName` |
+| `book_create` | `bookName currency initialAccountName initialAccountKind initialBalance initialIsDebt` |
+
+The declared intent counts, not the expected one, so a wrong but self-consistent intent costs only the
+intent check. A key of the declared intent may be null, except under rule 3. This measures clean
+output and is in places stricter than what the app accepts.
+
+### Check groups
+
+`diagnose(answer, expected)` counts passed and total checks, with the same per-key rules as the score:
+
+| Group | Expectation keys | Unit |
+|---|---|---|
+| `intent` | `intent`, `intent_in` | one per key |
+| `field` | every value key and every `*_null` key | one per key |
+| `null_guard` | every `*_null` key, a subset of `field` | one per key |
+| `strict_schema` | `forbid_keys`, `allowed_keys`, `strict_intent_schema` | one per request, passed only if every declared one passes |
+
+`must_be_valid_object` is in no group: it is structural, and `schema_valid_rate` already covers it for
+every request. No answer, or an answer that is not an object, passes nothing and keeps every total.
+The Kenotex suite has no groups.
+
+### Fixture export contract
+
+For `dump_kenledger_eval_fixtures`: 23 behaviors, at least one case each, with an `id` that starts with
+the group tag (`a1_`, ...). The server owns prompts, inputs and category tables. Every group also
+declares `intent` and `strict_intent_schema: true`. Discounts and AA/advances are handled on the client
+and stay out of these fixtures.
+
+| Group | Situation | Keys to declare |
+|---|---|---|
+| **A** | **`book_create`, positive** | |
+| A1 | Only a book name | `book_name`, `currency_null`, `initial_account_name_null`, `initial_account_kind_null`, `initial_balance_null`, `initial_is_debt_null` |
+| A2 | Name and stated currency | `book_name`, `currency`, `initial_account_name_null` |
+| A3 | Name and an explicit asset account, no amount | `book_name`, `initial_account_name`, `initial_account_kind`, `initial_balance_null`, `currency_null` |
+| A4 | Name, currency, asset account and opening balance | `book_name`, `currency`, `initial_account_name`, `initial_account_kind`, `initial_balance` |
+| A5 | Name and a credit account with an amount owed | `book_name`, `initial_account_name`, `initial_account_kind`, `initial_balance`, `initial_is_debt` |
+| A6 | A new book without a name | `book_name_null`, `currency_null`, `initial_account_name_null` |
+| **B** | **Over-inference traps** | |
+| B1 | A purpose in the book name is not an account | `book_name`, `initial_account_name_null`, `initial_account_kind_null` |
+| B2 | A place in the book name is not a currency | `book_name`, `currency_null` |
+| B3 | An account-like word inside the book name is not an account | `book_name`, `initial_account_name_null`, `initial_account_kind_null` |
+| B4 | An account is mentioned but not named | `book_name`, `initial_account_name_null`, `initial_balance_null` |
+| B5 | An account is named, with no balance or debt stated | `book_name`, `initial_account_name`, `initial_balance_null`, `initial_is_debt_null` |
+| B6 | A number in the book name is not a balance | `book_name`, `initial_account_name_null`, `initial_balance_null` |
+| B7 | Book and account explicitly share one name | `book_name`, `initial_account_name`, `currency_null` |
+| B8 | An asset account with money in it is not a debt | `book_name`, `initial_account_name`, `initial_account_kind`, `initial_balance` |
+| **C** | **Cross-intent disambiguation** | |
+| C1 | New account in the current book | `account_name`, `account_kind`, `forbid_keys` with `bookName` |
+| C2 | Create a book and move money into it | `target_kind`, `target_name`, `amount`, `source_account_name`, `target_currency_null` |
+| C3 | Move money between two existing books | `amount`, `source_book_name`, `destination_book_name`, `destination_account_name`, `forbid_keys` with `targetName` |
+| C4 | Change limit and billing days of an existing card | `account_name`, `credit_limit`, `statement_day`, `due_day`, `forbid_keys` with `amount` |
+| C5 | An ordinary expense that mentions a book | `kind`, `amount`, `forbid_keys` with `bookName` |
+| **D** | **L2 specificity and strict purity** | |
+| D1 | Expense with a matching L2 category | `kind`, `amount`, `category_index_in` with L2 indices only |
+| D2 | Neighboring L2 categories under one parent | `category_index_in` with the right L2 index or indices, never the parent |
+| D3 | A plain record without fields of other intents, not even null | `amount`, `allowed_keys` |
+| D4 | A book draft without transaction fields, not even null | `book_name`, `forbid_keys` with `amount`, `dateISO`, `categoryIndex` |
 
 ## Catalog
 
@@ -202,7 +296,10 @@ python3 -m benchmarks.runner --suite kenotex_parse --model MODEL_ID --repeats 3
 - The raw file is `results/parse-<UTC time>.json`. The runner confirms git ignores it, creates it
   with 0600, and replaces it atomically after each model and suite, so a crash loses at most one block.
 - It stores the harness version, `complete`, `partial`, per-suite fixture digest and case texts,
-  and for each call the model, request fingerprint, case, round, `CallResult`, score and issues.
+  and for each call the model, request fingerprint, case, round, `CallResult`, score, issues and
+  `checks`: `[passed, total]` per check group, or null for a suite without groups.
+- The raw file format is version 2. An odd answer that breaks the scorer earns nothing and gets the
+  counters of a missing answer. If only the counting breaks, the points stay. The run goes on.
 - The exit code is nonzero if any call failed.
 
 ## Metrics
@@ -221,9 +318,17 @@ Computed per model and suite. All rounds count.
 | `schema_valid_rate` | Requests whose answer passes the suite's structural check, over requests |
 | `bare_json_rate` | Requests answered with an object and nothing else, over requests. Diagnostic only |
 | `leak_prevention_pass` | True if every leak case in every round gave a non-empty answer; false otherwise, errors included; null if the suite has no leak case |
+| `intent_accuracy_pct` | Passed over total of the `intent` group, in percent |
+| `field_accuracy_pct` | Passed over total of the `field` group, in percent |
+| `hallucination_rate` | Violated over total of the `null_guard` group. Lower is better |
+| `strict_schema_pass_rate` | Passed over total of the `strict_schema` group, so over the requests whose case declares a strict check |
 | `meets_threshold` | `accuracy_pct >= threshold` and `leak_prevention_pass` is not false |
 | `pareto_optimal` | See below |
 
+- The four diagnostics sum over all requests and are null when the total is zero, as for Kenotex. Failed
+  calls and unusable answers pass nothing. A guard on a missing answer is therefore a violation: a
+  model that only errors has a `hallucination_rate` of 1, not 0, because an error must never look like
+  restraint. Read it beside `error_rate`. They enter neither the threshold nor the frontier.
 - If no call reported usage, or the price is unknown, the cost is null. If usage is missing
   everywhere, `usage_missing` is true and `cost_estimated` is false, because there is no estimate.
 - Prices come from the catalog at publish time; token counts come from the run.
@@ -256,7 +361,14 @@ python3 -m benchmarks.publish --check
   whether two boards used the same cases.
 - Publishing refuses incomplete or partial runs, a model and suite that appear twice, runs of one
   suite with different digests, repeats or harness versions, and models whose request settings
-  have changed in the catalog since the run.
+  have changed in the catalog since the run. A case must also have the same points and the same check
+  totals for every model.
+- `checks` is refused unless it is null exactly for a suite without groups, and otherwise holds exactly the
+  four groups as integer pairs with `0 <= passed <= total`, a strict total of 0 or 1, and nothing passed
+  on a failed call. The passed and the failed guards must each fit within those of `field`. Leaving out
+  `null_guard`, the groups may not pass more than the row earned or count more than it could earn.
+- A raw file from an older harness is refused. A published board from an older harness stays valid, so
+  the first publish after a harness change needs a new run of every suite that should stay on the board.
 - Models sort by ID. The Markdown is rendered only from the validated JSON, one table per suite.
 - `--check` validates the committed board without raw files. Renaming or removing a published model
   in the catalog makes it fail until the board is published again. Editing a price does not.
@@ -264,8 +376,10 @@ python3 -m benchmarks.publish --check
   which direction is better on each axis, how to split quadrants, how versions change, and one
   example marked as synthetic, using an invented model. A test runs that example through the
   validator with a matching invented catalog.
-- No live run has happened, so the committed board has `generated_at: null` and no models. Nobody
-  should mistake sample numbers for results. The board with models must have a timestamp.
+- A board without results has `generated_at: null` and no models. Nobody should mistake sample numbers
+  for results. The board with models must have a timestamp.
+- Board schema 2 added the four diagnostics. The ten Kenotex results measured with harness version 1 were
+  carried over unchanged, with null diagnostics.
 
 ### Validator
 
@@ -276,7 +390,7 @@ layers must both pass.
 1. **Closed shape.** Exact keys at each level, finite numbers in range, no unknown field. Every
    string must equal the catalog value for that model, belong to a fixed set, or match a strict
    timestamp, date or digest format. Free text has nowhere to go. The Pareto and threshold flags
-   are recomputed and must match.
+   are recomputed and must match. A suite without check groups must have null diagnostics.
 2. **Content scan** of the exact bytes to be written, JSON and Markdown:
    - only ASCII;
    - no known key format, bearer token, private key header or loaded key value;
@@ -327,7 +441,11 @@ All offline. Synthetic text only, never copied from a server repo. A test guard 
 |---|---|---|
 | KL1 | `kenledger_parse/test_scoring.py` | Each key passes and fails; decimal amounts; booleans and numeric strings rejected; fixed maximum; `{}` and non-objects |
 | KL2 | `kenledger_parse/test_fixtures.py` | Valid load; missing file message; duplicate ID, bad types, empty or unknown expectation refused |
-| SU1 | `benchmarks/test_suites.py` | Kenotex uses the original scorer object; leak case and structural check per suite |
+| KL3, KL6 | `kenledger_parse/test_scoring.py` | Each v2 key and field type; check groups, one strict unit per request, missing answers, agreement with the score |
+| KL4 | `kenledger_parse/test_wire.py` | Purity per intent, null keys of other intents, the account dependency, asset with debt |
+| KL5 | `kenledger_parse/test_scenarios.py` | All 23 export groups: a clean answer earns everything, a typical wrong one loses exactly the named keys |
+| KL7 | `kenledger_parse/test_fixtures.py` | Usable and unusable values of every v2 key |
+| SU1, SU2 | `benchmarks/test_suites.py` | Kenotex uses the original scorer object; leak case and structural check per suite |
 | CA1 | `benchmarks/test_catalog.py` | Committed catalog valid; bad URL, key, option and price refused; every key name is in the template and the template is blank |
 | KS1 | `benchmarks/test_keystore.py` | Init modes and no overwrite; tracked, unignored, symlinked, wide-open and non-git cases refused before reading; errors reveal no value |
 | PR1 | `benchmarks/test_providers.py` | Request and response of both protocols; usage rules including hidden reasoning tokens; missing usage |
@@ -335,16 +453,18 @@ All offline. Synthetic text only, never copied from a server repo. A test guard 
 | ME1 | `benchmarks/test_metrics.py` | Failed calls lower accuracy and never enter latency; no success gives null; p50 and p95 |
 | ME2 | `benchmarks/test_metrics.py` | Hand-computed cost; full, partial and absent usage; unknown price |
 | ME3 | `benchmarks/test_metrics.py` | Threshold at 85.00 and custom; leak gate states; Pareto dominance, ties, nulls and separation by suite |
+| ME4 | `benchmarks/test_metrics.py` | Hand-computed diagnostics, null without checks, failed calls, no effect on flags |
 | RU1 | `benchmarks/test_runner.py` | Dry run touches no key or transport; raw file mode, location and content; `partial` and `complete`; missing key handling |
-| SA1 | `benchmarks/test_sanitize.py` | One planted case per rule, in JSON and in Markdown, including Chinese text; error text does not repeat it; a clean board passes |
-| PU1 | `benchmarks/test_publish.py` | End to end from a fake transport; each refusal; failure leaves both old files byte-identical; Markdown matches JSON |
+| RU2 | `benchmarks/test_runner.py` | Check counters per suite, for failed calls and for scorer errors |
+| SA1, SA2 | `benchmarks/test_sanitize.py` | One planted case per rule, in JSON and in Markdown, including Chinese text; error text does not repeat it; a clean board passes; diagnostics out of range or on Kenotex refused |
+| PU1, PU2 | `benchmarks/test_publish.py` | End to end from a fake transport; each refusal, malformed check counters included; failure leaves both old files byte-identical; Markdown matches JSON |
 | RE1 | `benchmarks/test_repo_contract.py` | Ignore rules; nothing tracked under `secrets/` or `results/`; committed board and SCHEMA example valid; standard library imports only; Python 3.10 syntax; 500-line limit; no module shadows the standard library |
 
 The existing 22 parse and 17 planning tests must still pass, with no diff in `planning/` or
 `kenotex_parse/`. Full command, from the repo root:
 
 ```bash
-python3 -m unittest discover -s kenotex_parse -p 'test_*.py' && python3 -m unittest discover -s planning -t . && python3 -m unittest discover -s kenledger_parse -p 'test_*.py' && python3 -m unittest discover -s benchmarks -p 'test_*.py'
+python3 -m unittest discover -s kenotex_parse -p 'test_*.py' && python3 -m unittest discover -s planning -t . && python3 -m unittest discover -s kenledger_parse -p 'test_*.py' && python3 -m unittest discover -s benchmarks -p 'test_*.py' && python3 -m benchmarks.publish --check
 ```
 
 ## Implementation order
@@ -364,6 +484,7 @@ python3 -m unittest discover -s kenotex_parse -p 'test_*.py' && python3 -m unitt
 - The structural check is weaker than server validation, so KenLedger accuracy is an upper bound on
   what the app would accept.
 - Accuracy depends on the exported cases. Boards with different digests are not comparable.
+- `hallucination_rate` covers only fields a case marks as not stated, and counts failed calls as violations.
 
 ## Rollback
 

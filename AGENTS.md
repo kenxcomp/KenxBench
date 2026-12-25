@@ -12,11 +12,12 @@ kenotex_parse/   # Kenotex natural-language parse: provider-direct model compari
   eval_candidate_models.py    # candidates on any OpenAI-compatible host
   eval_siliconflow_models.py  # candidates on SiliconFlow
   test_*.py                   # unittest, stdlib only
-kenledger_parse/ # KenLedger field scorer + fixture loader
+kenledger_parse/ # KenLedger field scorer, wire schema check + fixture loader
 benchmarks/      # unified parse benchmark over both products; rules in DESIGN.md
   models.json                 # models, endpoints, prices (each with source and date)
   runner.py publish.py sanitize.py   # run -> local results/ -> validated public board
 published/       # generated leaderboard + SCHEMA.md (contract for kenotex-web)
+docs/plans/      # approved plans, kept as written
 planning/        # synthetic guided/open decomposition and brainstorming
   cases.json                  # reviewed bilingual synthetic data only
   scoring.py                  # prompts, deterministic checks, cosine diagnostics

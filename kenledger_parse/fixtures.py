@@ -12,8 +12,11 @@ from kenledger_parse.scoring import EXPECTATION_KEYS
 # (default path, name of the server test that writes it)
 PARSE = ("/tmp/kenledger_eval_fixtures.json", "dump_kenledger_eval_fixtures")
 
-_FLAG_KEYS = frozenset({"amount_null", "category_index_null", "date_null", "must_be_valid_object"})
-_INTEGER_KEYS = frozenset({"category_index", "installment_periods"})
+_FLAG_KEYS = frozenset({"must_be_valid_object", "strict_intent_schema",
+                        *(key for key in EXPECTATION_KEYS if key.endswith("_null"))})
+_BOOLEAN_KEYS = frozenset({"initial_is_debt", "is_debt"})
+_INTEGER_KEYS = frozenset({"category_index", "installment_periods", "statement_day", "due_day"})
+_MONEY_KEYS = frozenset({"amount", "initial_balance", "balance", "credit_limit"})
 
 
 class FixtureError(ValueError):
@@ -22,6 +25,10 @@ class FixtureError(ValueError):
 
 def _is_text(value: object) -> bool:
     return isinstance(value, str) and bool(value)
+
+
+def _is_integer(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _is_text_list(value: object) -> bool:
@@ -33,9 +40,17 @@ def _is_usable_value(key: str, value: object) -> bool:
     if key in _FLAG_KEYS:
         return value is True
     if key in _INTEGER_KEYS:
-        return isinstance(value, int) and not isinstance(value, bool)
-    if key == "amount":
-        return type(value) is int or (isinstance(value, float) and math.isfinite(value))
+        return _is_integer(value)
+    if key in _BOOLEAN_KEYS:
+        return isinstance(value, bool)
+    if key in _MONEY_KEYS:
+        return _is_integer(value) or (isinstance(value, float) and math.isfinite(value))
+    if key == "category_index_in":
+        return isinstance(value, list) and bool(value) and all(map(_is_integer, value))
+    if key == "allowed_keys":  # every scorable answer has an intent, so a list without it always fails
+        return _is_text_list(value) and "intent" in value
+    if key == "forbid_keys":  # and a list with it could never pass either
+        return _is_text_list(value) and "intent" not in value
     if key == "intent_in":
         return _is_text_list(value)
     if key == "note_contains":

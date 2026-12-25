@@ -183,7 +183,14 @@ This rebuilds [`published/leaderboard.json`](published/leaderboard.json) and
 [`published/leaderboard.md`](published/leaderboard.md) from the files you name. It writes nothing
 if the run is incomplete, or if the board would contain prompt text, model output, a key, an
 address or a local path. `--accuracy-threshold` changes the 85% pass mark, and `--check` validates
-the committed board. Read the diff before you commit it.
+the committed board. Read the diff before you commit it. Name raw files for every suite that should
+stay on the board: it is rebuilt from those files alone, and files from an older harness version are
+refused.
+
+For KenLedger the board also breaks accuracy down: `intent_accuracy_pct`, `field_accuracy_pct`,
+`hallucination_rate` (how often a model filled in something the user never said; failed calls count
+against it) and `strict_schema_pass_rate` (answers without fields that belong to another intent).
+They are null for Kenotex.
 [`published/SCHEMA.md`](published/SCHEMA.md) describes every field for anyone charting the data.
 
 ## Repository layout

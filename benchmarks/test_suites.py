@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from benchmarks import suites
+from benchmarks.metrics import CHECK_GROUPS
 from benchmarks.testkit import OfflineTestCase
 from kenledger_parse import scoring as kenledger_scoring
 from kenotex_parse import scoring as kenotex_scoring
@@ -80,3 +81,11 @@ class SuiteTest(OfflineTestCase):
         self.assertEqual(suites.fixture_digest([first]), suites.fixture_digest([dict(reversed(first.items()))]))
         self.assertNotEqual(suites.fixture_digest([first]), suites.fixture_digest([case(input="water the ferns")]))
         suites.fixture_digest([case(input="\ud800")])  # a lone surrogate is valid JSON and must not crash
+
+    def test_diagnostic_hook_and_group_names(self):
+        self.assertIsNone(KENOTEX.diagnose)
+        self.assertIs(KENLEDGER.diagnose, kenledger_scoring.diagnose)
+        self.assertEqual(CHECK_GROUPS, ("intent", "field", "null_guard", "strict_schema"))
+        result = KENLEDGER.diagnose({"intent": "record"}, {"intent": "record"})
+        self.assertEqual(set(result), set(CHECK_GROUPS))
+        self.assertEqual(result.get("intent"), (1, 1))

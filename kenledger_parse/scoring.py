@@ -3,12 +3,9 @@ from __future__ import annotations
 
 import math
 from decimal import Decimal, InvalidOperation
+from typing import Iterable
 
-EXPECTATION_KEYS = frozenset({
-    "intent", "intent_in", "kind", "amount", "amount_null", "currency",
-    "category_index", "category_index_null", "date", "date_null",
-    "note_contains", "installment_periods", "must_be_valid_object",
-})
+from kenledger_parse.wire import purity_issue
 
 
 def _is_integer(value: object) -> bool:
@@ -23,14 +20,19 @@ def _is_text(value: object) -> bool:
     return isinstance(value, str)
 
 
+def _is_bool(value: object) -> bool:
+    return isinstance(value, bool)
+
+
 _FIELD_TYPES = {
-    "kind": _is_text,
-    "amount": _is_number,
-    "currency": _is_text,
-    "categoryIndex": _is_integer,
-    "dateISO": _is_text,
-    "note": _is_text,
-    "periods": _is_integer,
+    **dict.fromkeys((
+        "kind", "currency", "dateISO", "note", "bookName", "initialAccountName", "initialAccountKind",
+        "targetKind", "targetName", "targetCurrency", "sourceBookName", "sourceAccountName",
+        "destinationBookName", "destinationAccountName", "accountName", "accountKind",
+    ), _is_text),
+    **dict.fromkeys(("amount", "initialBalance", "balance", "creditLimit"), _is_number),
+    **dict.fromkeys(("categoryIndex", "periods", "statementDay", "dueDay"), _is_integer),
+    **dict.fromkeys(("initialIsDebt", "isDebt"), _is_bool),
 }
 
 
@@ -63,6 +65,14 @@ def _integer_equals(actual: object, expected: object) -> bool:
     return _is_integer(actual) and _is_integer(expected) and actual == expected
 
 
+def _integer_in(actual: object, allowed: list) -> bool:
+    return any(_integer_equals(actual, item) for item in allowed)
+
+
+def _bool_equals(actual: object, expected: object) -> bool:
+    return _is_bool(actual) and actual is expected
+
+
 def _text_equals(actual: object, expected: object) -> bool:
     return isinstance(actual, str) and actual == expected
 
@@ -83,23 +93,87 @@ _VALUE_CHECKS = {
     "date": ("dateISO", _text_equals),
     "note_contains": ("note", _note_contains),
     "installment_periods": ("periods", _integer_equals),
+    "category_index_in": ("categoryIndex", _integer_in),
+    "book_name": ("bookName", _text_equals),
+    "initial_account_name": ("initialAccountName", _text_equals),
+    "initial_account_kind": ("initialAccountKind", _text_equals),
+    "initial_balance": ("initialBalance", _amount_equals),
+    "initial_is_debt": ("initialIsDebt", _bool_equals),
+    "target_kind": ("targetKind", _text_equals),
+    "target_name": ("targetName", _text_equals),
+    "target_currency": ("targetCurrency", _text_equals),
+    "source_book_name": ("sourceBookName", _text_equals),
+    "source_account_name": ("sourceAccountName", _text_equals),
+    "destination_book_name": ("destinationBookName", _text_equals),
+    "destination_account_name": ("destinationAccountName", _text_equals),
+    "account_name": ("accountName", _text_equals),
+    "account_kind": ("accountKind", _text_equals),
+    "balance": ("balance", _amount_equals),
+    "is_debt": ("isDebt", _bool_equals),
+    "credit_limit": ("creditLimit", _amount_equals),
+    "statement_day": ("statementDay", _integer_equals),
+    "due_day": ("dueDay", _integer_equals),
 }
-_NULL_CHECKS = {"amount_null": "amount", "category_index_null": "categoryIndex", "date_null": "dateISO"}
+# expectation key -> draft field that must be absent or null
+_NULL_CHECKS = {
+    "amount_null": "amount",
+    "category_index_null": "categoryIndex",
+    "date_null": "dateISO",
+    "currency_null": "currency",
+    "book_name_null": "bookName",
+    "initial_account_name_null": "initialAccountName",
+    "initial_account_kind_null": "initialAccountKind",
+    "initial_balance_null": "initialBalance",
+    "initial_is_debt_null": "initialIsDebt",
+    "target_currency_null": "targetCurrency",
+}
+
+
+def _forbidden_issue(draft: dict, forbidden: list) -> str | None:
+    if not _has_intent(draft):
+        return "needs a non-empty intent"
+    return "holds a forbidden key" if any(key in draft for key in forbidden) else None
+
+
+def _allowed_issue(draft: dict, allowed: list) -> str | None:
+    if not _has_intent(draft):
+        return "needs a non-empty intent"
+    return None if all(key in allowed for key in draft) else "holds a key that is not allowed"
+
+
+# Checks of the whole answer: a key counts as present even when its value is null.
+_STRICT_CHECKS = {
+    "forbid_keys": _forbidden_issue,
+    "allowed_keys": _allowed_issue,
+    "strict_intent_schema": lambda draft, _: purity_issue(draft),
+}
+EXPECTATION_KEYS = frozenset({*_VALUE_CHECKS, *_NULL_CHECKS, *_STRICT_CHECKS, "must_be_valid_object"})
+_INTENT_CHECKS = frozenset({"intent", "intent_in"})
+
+
+def _show(value: object) -> str:
+    try:
+        return repr(value)[:80]
+    except (ValueError, RecursionError):  # an integer too long to print, or nesting too deep
+        return f"<{type(value).__name__}>"
 
 
 def _check(draft: dict, key: str, expected: object) -> str | None:
     """Return None if the check passes, else the issue."""
     if key == "must_be_valid_object":
         return None if is_valid_draft(draft) else "must_be_valid_object violated"
+    if key in _STRICT_CHECKS:
+        issue = _STRICT_CHECKS[key](draft, expected)
+        return None if issue is None else f"{key} violated: {issue}"
     if key in _NULL_CHECKS:
         actual = draft.get(_NULL_CHECKS[key])
         if actual is None and _has_intent(draft):
             return None
-        return f"{key} violated: got={actual!r:.80} (needs a non-empty intent)"
+        return f"{key} violated: got={_show(actual)} (needs a non-empty intent)"
     if key in _VALUE_CHECKS:
         field, passes = _VALUE_CHECKS[key]
         actual = draft.get(field)
-        return None if passes(actual, expected) else f"{key} expected={expected!r:.80} got={actual!r:.80}"
+        return None if passes(actual, expected) else f"{key} expected={_show(expected)} got={_show(actual)}"
     return f"unknown expectation key {key!r:.40}"
 
 
@@ -111,3 +185,21 @@ def score_case(draft: object, expected: dict, case_id: str) -> tuple[float, floa
     results = [_check(draft, key, value) for key, value in expected.items()]
     issues = [issue for issue in results if issue is not None]
     return total - len(issues), total, issues
+
+
+def diagnose(draft: object, expected: dict) -> dict[str, tuple[int, int]]:
+    """Return (passed, total) per check group. A draft that is not an object passes nothing."""
+    passed = {key: isinstance(draft, dict) and _check(draft, key, value) is None for key, value in expected.items()}
+
+    def count(keys: Iterable[str]) -> tuple[int, int]:
+        declared = [passed[key] for key in keys if key in passed]
+        return sum(declared), len(declared)
+
+    strict = [passed[key] for key in _STRICT_CHECKS if key in passed]
+    return {
+        "intent": count(_INTENT_CHECKS),
+        "field": count((_VALUE_CHECKS.keys() - _INTENT_CHECKS) | _NULL_CHECKS.keys()),
+        "null_guard": count(_NULL_CHECKS),
+        # One per request, so that a case declaring three strict keys does not weigh three times.
+        "strict_schema": (int(bool(strict) and all(strict)), int(bool(strict))),
+    }

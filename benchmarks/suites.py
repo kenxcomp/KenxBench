@@ -27,6 +27,8 @@ class Suite:
     is_valid_answer: Callable[[object], bool]
     # (expected, answer or None) -> None if not a leak case, else whether the answer was non-empty
     leak_pass: Callable[[dict, object], "bool | None"]
+    # (answer or None, expected) -> (passed, total) per metrics.CHECK_GROUPS, or None if the suite has no groups
+    diagnose: Callable[[object, dict], dict] | None
 
 
 def _is_valid_envelope(answer: object) -> bool:
@@ -56,6 +58,7 @@ SUITES: dict[str, Suite] = {
         score=kenotex_scoring.score_case,
         is_valid_answer=_is_valid_envelope,
         leak_pass=_kenotex_leak_pass,
+        diagnose=None,
     ),
     "kenledger_parse": Suite(
         id="kenledger_parse",
@@ -66,6 +69,7 @@ SUITES: dict[str, Suite] = {
         score=kenledger_scoring.score_case,
         is_valid_answer=kenledger_scoring.is_valid_draft,
         leak_pass=_kenledger_leak_pass,
+        diagnose=kenledger_scoring.diagnose,
     ),
 }
 
