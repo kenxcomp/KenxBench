@@ -1,12 +1,17 @@
 # KenxBench
 
+**English** | [简体中文](README.zh-CN.md) · **[View Interactive Results → kenxcomp.com/benchmark](https://kenxcomp.com/benchmark)**
+
 KenxBench measures how well market LLMs handle the things people do in Kenotex and KenLedger:
 turning a typed sentence into todos, events or bookkeeping entries, breaking a goal into dated
 steps, and coming up with ideas worth trying. Every run talks to a model provider directly, with
 no app server in between, so the numbers describe the model and not the app around it.
 
-This repo holds the harness and a [parse leaderboard](published/leaderboard.md) comparing price,
-latency and accuracy. The leaderboard is empty until the first live run is published.
+> **Interactive Results:** Visit **[kenxcomp.com/benchmark](https://kenxcomp.com/benchmark)** for an
+> intuitive visual view of the latest benchmark results comparing **price**, **latency**, and
+> **accuracy** across frontier fast models. The sanitized source table and JSON live in
+> [`published/leaderboard.md`](published/leaderboard.md) and
+> [`published/leaderboard.json`](published/leaderboard.json).
 
 ## Suites
 
@@ -136,9 +141,11 @@ its own instructions with an empty result is ranked last, whatever its other sco
 
 ## Unified parse benchmark
 
-One runner sends the Kenotex and KenLedger parse cases to every model in
-[`benchmarks/models.json`](benchmarks/models.json), over OpenAI-compatible APIs or Anthropic's own.
-The [design](benchmarks/DESIGN.md) defines every rule and metric.
+One runner sends the Kenotex and KenLedger parse cases to every eligible fast model in
+[`benchmarks/models.json`](benchmarks/models.json) (uncached input list price under CNY 6 / 1M
+tokens; excluding flagship/Pro and high-multiplier tiers), over OpenAI-compatible APIs or
+Anthropic's own. The [design](benchmarks/DESIGN.md) defines every rule and metric.
+Browse the visual results at **[kenxcomp.com/benchmark](https://kenxcomp.com/benchmark)**.
 
 ### 1. Add keys
 
