@@ -19,7 +19,7 @@ def make_board():
     samples = [Sample(True, 200, 120, 100, 50, True, True, 1.0, 1.0, None)] * 2
     rows = with_flags({name: aggregate(samples, model.pricing) for name, model in MODELS.items()}, 85.0)
     return {
-        "schema_version": 1, "generated_at": "2031-01-03T10:20:30Z", "harness_version": 1, "accuracy_threshold_pct": 85.0,
+        "schema_version": 2, "generated_at": "2031-01-03T10:20:30Z", "harness_version": 1, "accuracy_threshold_pct": 85.0,
         "suites": [{"id": "kenotex_parse", "label": "Kenotex parse", "case_count": 1, "repeats": 2,
                     "fixture_digest": "0123456789ab"}],
         "models": [{"id": name, "label": model.label, "provider": model.provider, "api_model": model.api_model,
@@ -56,7 +56,7 @@ class ValidateTest(OfflineTestCase):
     def test_shape(self):
         row = ("models", 0, "results", "kenotex_parse")
         for path, value in (
-            (("extra",), 1), (("schema_version",), True), (("harness_version",), 99), (("generated_at",), None),
+            (("extra",), 1), (("schema_version",), 1), (("harness_version",), 99), (("generated_at",), None),
             (("accuracy_threshold_pct",), 101), (("models",), {}), (("models",), []), (("suites", 0), "x"),
             (("suites", 0, "case_count"), 0), (("models", 0, "extra"), 1), (("models", 0, "label"), 5),
             (("models", 0, "input_usd_per_1m"), None), (("models", 0, "results"), {}), ((*row, "extra"), 1),
@@ -70,6 +70,26 @@ class ValidateTest(OfflineTestCase):
         for board in ([], "x", 5, {}):
             self.assertIn(("shape", "$"), self.violations(board))
         self.assertIn(("shape", "markdown"), self.violations(markdown=7))
+
+    def test_diagnostics(self):
+        ledger_only = make_board()
+        ledger_only["suites"][0].update(id="kenledger_parse", label="KenLedger parse")
+        for model in ledger_only["models"]:
+            model["results"] = {"kenotex_parse": None, "kenledger_parse": model["results"]["kenotex_parse"]}
+        row = ledger_only["models"][0]["results"]["kenledger_parse"]
+        for name, high in (("intent_accuracy_pct", 100), ("field_accuracy_pct", 100), ("hallucination_rate", 1),
+                           ("strict_schema_pass_rate", 1)):
+            where = f"$.models[0].results.kenledger_parse.{name}"
+            for value in (0.0, high / 3, high, None):
+                row[name] = value
+                self.assertEqual(self.violations(ledger_only), [], (name, value))
+            for value in (-0.01, high + 0.01, True, "1", float("nan")):
+                row[name] = value
+                self.assertIn(("shape", where), self.violations(ledger_only), (name, value))
+            row[name] = None
+            for value in (0.0, high):  # a suite without counters cannot have measured anything
+                found = self.violations(self.changed(("models", 0, "results", "kenotex_parse", name), value))
+                self.assertEqual(found, [("shape", f"$.models[0].results.kenotex_parse.{name}")])
 
     def test_unknown_key_name_is_not_repeated(self):
         found = self.violations(self.changed(("models", 0, "zebra-text"), 1))

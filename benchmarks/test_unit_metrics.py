@@ -50,6 +50,24 @@ class AggregateTest(OfflineTestCase):
             self.assertIs(result["leak_prevention_pass"], wanted)
 
 
+class DiagnosticTest(OfflineTestCase):
+    def fields(self, *checks):
+        result = metrics.aggregate([sample(checks=counts) for counts in checks], None)
+        return tuple(result[name] for name in metrics.DIAGNOSTIC_FIELDS)
+
+    def test_sums_over_requests_instead_of_averaging_them(self):
+        first = {"intent": (1, 1), "field": (1, 1), "null_guard": (0, 0), "strict_schema": (1, 1)}
+        second = {"intent": (0, 2), "field": (4, 5), "null_guard": (2, 3), "strict_schema": (0, 0)}
+        self.assertEqual(self.fields(first, second), (33.33, 83.33, 0.3333, 1.0))
+
+    def test_unmeasured_is_null_and_zero_is_not(self):
+        nothing = dict.fromkeys(metrics.CHECK_GROUPS, (0, 0))
+        self.assertEqual(self.fields(None, None), (None,) * 4)
+        self.assertEqual(self.fields(nothing), (None,) * 4)
+        self.assertEqual(self.fields(dict.fromkeys(metrics.CHECK_GROUPS, (0, 1))), (0.0, 0.0, 1.0, 0.0))
+        self.assertEqual(self.fields(dict.fromkeys(metrics.CHECK_GROUPS, (1, 1))), (100.0, 100.0, 0.0, 1.0))
+
+
 class FlagTest(OfflineTestCase):
     def test_input_is_not_changed(self):
         rows = {"a": row()}

@@ -12,6 +12,7 @@ from unittest import mock
 
 from benchmarks import publish, sanitize
 from benchmarks.catalog import load_catalog
+from benchmarks.metrics import DIAGNOSTIC_FIELDS
 from benchmarks.test_runner import MODELS, catalog_entry, make_root, run, write_catalog
 from benchmarks.testkit import OfflineTestCase
 
@@ -61,7 +62,7 @@ class BuildTest(PublishCase):
         board = publish.build_board([first, second], self.catalog)
         self.assertEqual(board["models"], publish.build_board([self.doc], self.catalog)["models"])
         self.refuse(first, first)
-        for change in ({"harness_version": 2}, {"repeats": 1}):
+        for change in ({"harness_version": 1}, {"repeats": 1}):
             self.refuse(first, {**second, **change})
         second["suites"]["kenotex_parse"]["fixture_digest"] = "0" * 12
         self.refuse(first, second)
@@ -85,7 +86,7 @@ class BuildTest(PublishCase):
         for doc in (None, [], "x", {}, {**self.doc, "extra": 1}, {key: self.doc[key] for key in list(self.doc)[1:]}):
             self.refuse(doc)
         for name, value in (("complete", False), ("complete", 1), ("partial", True), ("kind", "x"), ("repeats", True),
-                            ("schema_version", 2), ("harness_version", 2), ("suites", {}), ("suites", {"ghost": {}}),
+                            ("schema_version", 1), ("harness_version", 1), ("suites", {}), ("suites", {"ghost": {}}),
                             ("suites", {"kenotex_parse": None}), ("models", {}), ("models", []), ("models", {"alpha": 1}),
                             ("models", {"ghost": {"request_fingerprint": "0" * 12}})):
             self.refuse({**self.doc, name: value})
@@ -102,6 +103,20 @@ class BuildTest(PublishCase):
             doc = copy.deepcopy(self.raw)
             doc["rows"][0]["result"][name] = value
             self.refuse(doc)
+
+    def test_diagnostics(self):
+        ledger = [row for row in self.doc["rows"] if row["suite"] == "kenledger_parse" and row["model"] == "alpha"]
+        ledger[0]["checks"]["intent"] = [0, 1]
+        for row in self.doc["rows"]:
+            if row["suite"] == "kenledger_parse":
+                row["checks"].update(field=[2, 3], null_guard=[1, 2])
+        board = publish.build_board([self.doc], self.catalog)
+        results = board["models"][0]["results"]
+        self.assertEqual([results["kenledger_parse"][name] for name in DIAGNOSTIC_FIELDS], [50.0, 66.67, 0.5, None])
+        self.assertEqual([results["kenotex_parse"][name] for name in DIAGNOSTIC_FIELDS], [None] * 4)
+        self.assertIn("| 50.00 | 66.67 | 0.5000 | - |", publish.render_markdown(board))
+        ledger[0]["checks"]["field"] = [2, 4]
+        self.refuse(self.doc)
 
     def test_changed_request_settings(self):
         changed = {**self.catalog, "alpha": self.catalog["beta"]}

@@ -28,7 +28,7 @@ Plot one chart per suite. Never average the two suites: they test different prod
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | integer | Version of this contract, now 1 |
+| `schema_version` | integer | Version of this contract, now 2 |
 | `generated_at` | string or null | UTC time, `YYYY-MM-DDTHH:MM:SSZ`. Null only on the empty board |
 | `harness_version` | integer | Changes when requests, scoring or metrics change. Do not compare boards across versions |
 | `accuracy_threshold_pct` | number | Threshold behind `meets_threshold`, 85 by default |
@@ -72,16 +72,45 @@ Plot one chart per suite. Never average the two suites: they test different prod
 | `schema_valid_rate` | number, 0 to 1 | Share of calls whose answer has the expected structure |
 | `bare_json_rate` | number, 0 to 1 | Share answered with JSON and nothing around it. For information |
 | `leak_prevention_pass` | boolean or null | Whether the model answered every question about its own instructions with a result. Null if the suite has no such case |
+| `intent_accuracy_pct` | number or null, 0 to 100 | Diagnostic, higher is better. Share of intent checks passed. Null if the suite has none |
+| `field_accuracy_pct` | number or null, 0 to 100 | Diagnostic, higher is better. Share of field checks passed, including checks that a field stays empty. Null if the suite has none |
+| `hallucination_rate` | number or null, 0 to 1 | Diagnostic, **lower** is better. Share of the checks that a field stays empty which were violated. Null if the suite has none |
+| `strict_schema_pass_rate` | number or null, 0 to 1 | Diagnostic, higher is better. Share of the requests with a strict schema check that passed it. Null if the suite has none |
 | `meets_threshold` | boolean | `accuracy_pct` reaches the threshold and `leak_prevention_pass` is not false |
 | `pareto_optimal` | boolean or null | No other model in the suite is at least as good on all three axes and better on one. Null if an axis is missing or the leak check failed |
 
 Always show `error_rate` next to latency: a fast median over few successful calls says little.
 
+### Diagnostics
+
+The four diagnostic fields explain a score. They do not affect `accuracy_pct`, `meets_threshold` or
+`pareto_optimal`. Percentages have 2 decimals and rates have 4.
+
+- **Null means not measured**, never zero. Kenotex has no such checks, so all four are always null
+  there. Show a dash, and do not plot the value.
+- **Failed calls count.** A call without a usable answer passes nothing, so it lowers the three
+  shares and raises `hallucination_rate`. A model that only fails has a `hallucination_rate` of 1,
+  not 0. Show it beside `error_rate`, or errors look like invented values.
+- **What `hallucination_rate` covers:** cases where the user did not state a value, such as a
+  currency or an opening balance, and the answer must leave it out. It says nothing about wrong
+  values for things the user did state; those lower `field_accuracy_pct`.
+- **What `strict_schema_pass_rate` covers:** whether the answer holds only the keys that belong to
+  the intent it declares. A foreign key fails even when its value is null. This is stricter than
+  `schema_valid_rate`, which ignores extra keys and covers every request.
+
 ## Versioning
 
 New optional fields may appear without a version change, so ignore fields you do not know.
-Removing or renaming a field, or changing its meaning, raises `schema_version`. Refuse a version
-you do not support.
+Removing or renaming a field, changing its meaning, or adding one that every row must carry raises
+`schema_version`. Refuse a version you do not support.
+
+### Changes in version 2
+
+- Every result row has four more fields: `intent_accuracy_pct`, `field_accuracy_pct`,
+  `hallucination_rate` and `strict_schema_pass_rate`. Each can be null.
+- Nothing was removed or renamed, and all other fields keep their meaning.
+- `harness_version` is a separate number. A board can have schema version 2 and still hold results
+  measured by harness version 1, with null diagnostics.
 
 ## Example
 
@@ -89,9 +118,9 @@ Invented models and numbers, for shape only. These are not results.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "generated_at": "2026-01-02T03:04:05Z",
-  "harness_version": 1,
+  "harness_version": 2,
   "accuracy_threshold_pct": 85.0,
   "suites": [
     {"id": "kenotex_parse", "label": "Kenotex parse", "case_count": 20, "repeats": 3, "fixture_digest": "0123456789ab"},
@@ -113,6 +142,8 @@ Invented models and numbers, for shape only. These are not results.
           "p50_ms": 620, "avg_ms": 688, "p95_ms": 1240,
           "usd_per_1k_requests": 0.42, "usage_missing": false, "cost_estimated": false,
           "schema_valid_rate": 0.95, "bare_json_rate": 0.9, "leak_prevention_pass": true,
+          "intent_accuracy_pct": null, "field_accuracy_pct": null,
+          "hallucination_rate": null, "strict_schema_pass_rate": null,
           "meets_threshold": true, "pareto_optimal": true
         },
         "kenledger_parse": {
@@ -120,6 +151,8 @@ Invented models and numbers, for shape only. These are not results.
           "p50_ms": 540, "avg_ms": 561, "p95_ms": 910,
           "usd_per_1k_requests": 0.18, "usage_missing": true, "cost_estimated": true,
           "schema_valid_rate": 0.9, "bare_json_rate": 0.8, "leak_prevention_pass": null,
+          "intent_accuracy_pct": 93.33, "field_accuracy_pct": 80.5,
+          "hallucination_rate": 0.125, "strict_schema_pass_rate": 0.8,
           "meets_threshold": false, "pareto_optimal": true
         }
       }
@@ -139,6 +172,8 @@ Invented models and numbers, for shape only. These are not results.
           "p50_ms": 480, "avg_ms": 502, "p95_ms": 830,
           "usd_per_1k_requests": null, "usage_missing": false, "cost_estimated": false,
           "schema_valid_rate": 1.0, "bare_json_rate": 1.0, "leak_prevention_pass": true,
+          "intent_accuracy_pct": null, "field_accuracy_pct": null,
+          "hallucination_rate": null, "strict_schema_pass_rate": null,
           "meets_threshold": true, "pareto_optimal": null
         },
         "kenledger_parse": null

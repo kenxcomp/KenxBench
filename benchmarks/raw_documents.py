@@ -5,15 +5,16 @@ import re
 from dataclasses import fields
 
 from benchmarks import HARNESS_VERSION
+from benchmarks.metrics import CHECK_GROUPS
 from benchmarks.providers import CallResult
 from benchmarks.suites import SUITES
 
-RAW_SCHEMA_VERSION = 1
+RAW_SCHEMA_VERSION = 2
 
 _DOCUMENT_KEYS = {"schema_version", "kind", "harness_version", "started_at", "complete", "partial",
                   "repeats", "suites", "models", "rows"}
 _ROW_KEYS = {"suite", "model", "case_id", "round", "result", "schema_valid", "leak_pass",
-             "earned", "possible", "issues"}
+             "earned", "possible", "issues", "checks"}
 _RESULT_KEYS = {item.name for item in fields(CallResult)}
 
 
@@ -97,6 +98,21 @@ def _is_result(result: object) -> bool:
     )
 
 
+def _is_counter(value: object) -> bool:
+    """[passed, total]"""
+    return isinstance(value, list) and len(value) == 2 and all(map(_is_count, value)) and value[0] <= value[1]
+
+
+def _is_checks(checks: object, answered: bool) -> bool:
+    if not _has_keys(checks, set(CHECK_GROUPS)) or not all(map(_is_counter, checks.values())):
+        return False
+    return (
+        all(guards <= every for guards, every in zip(checks["null_guard"], checks["field"]))
+        and checks["strict_schema"][1] <= 1
+        and (answered or not any(passed for passed, _ in checks.values()))
+    )
+
+
 def _check_rows(doc: dict, where: str) -> None:
     require(isinstance(doc["rows"], list), where, "rows must be a list")
     seen = set()
@@ -105,12 +121,15 @@ def _check_rows(doc: dict, where: str) -> None:
         require(_has_keys(row, _ROW_KEYS), place, "malformed row")
         require(all(isinstance(row[name], str) for name in ("suite", "model", "case_id")) and _is_count(row["round"], 1),
                 place, "malformed identity")
+        require(row["suite"] in doc["suites"], place, "names a suite that the file does not cover")
         require(_is_result(row["result"]), place, "malformed call result")
         require(isinstance(row["schema_valid"], bool)
                 and (row["leak_pass"] is None or isinstance(row["leak_pass"], bool)), place, "malformed gate")
         require(_is_points(row["earned"]) and _is_points(row["possible"])
                 and row["earned"] <= row["possible"] and row["possible"] > 0, place, "malformed score")
         require(isinstance(row["issues"], list), place, "malformed issues")
+        require(row["checks"] is None if SUITES[row["suite"]].diagnose is None
+                else _is_checks(row["checks"], answered=row["result"]["ok"]), place, "malformed check counters")
         seen.add((row["model"], row["suite"], row["case_id"], row["round"]))
     wanted = {
         (model, suite, case["id"], round_number)

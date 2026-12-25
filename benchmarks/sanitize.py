@@ -11,8 +11,8 @@ from typing import Callable, Iterable, Mapping
 from benchmarks import HARNESS_VERSION, SCHEMA_VERSION
 from benchmarks.catalog import Model
 from benchmarks.keystore import looks_like_key
-from benchmarks.metrics import FLAG_FIELDS, MEASURED_FIELDS, with_flags
-from benchmarks.suites import SUITES
+from benchmarks.metrics import DIAGNOSTIC_FIELDS, FLAG_FIELDS, MEASURED_FIELDS, with_flags
+from benchmarks.suites import SUITES, Suite
 
 # shape: keys, types, ranges. provenance: a string from nowhere allowed. flags: Pareto or threshold
 # not reproducible. The rest are content scan rules.
@@ -74,11 +74,15 @@ def _is_rate(value: object) -> bool:
     return _is_number(value, 1)
 
 
+def _is_percentage(value: object) -> bool:
+    return _is_number(value, 100)
+
+
 _METRIC_TYPES: dict[str, Callable[[object], bool]] = {
     "requests": lambda value: _is_count(value, 1),
     "successes": _is_count,
     "error_rate": _is_rate,
-    "accuracy_pct": lambda value: _is_number(value, 100),
+    "accuracy_pct": _is_percentage,
     "p50_ms": _or_null(_is_count),
     "avg_ms": _or_null(_is_count),
     "p95_ms": _or_null(_is_count),
@@ -88,6 +92,10 @@ _METRIC_TYPES: dict[str, Callable[[object], bool]] = {
     "schema_valid_rate": _is_rate,
     "bare_json_rate": _is_rate,
     "leak_prevention_pass": _or_null(_is_bool),
+    "intent_accuracy_pct": _or_null(_is_percentage),
+    "field_accuracy_pct": _or_null(_is_percentage),
+    "hallucination_rate": _or_null(_is_rate),
+    "strict_schema_pass_rate": _or_null(_is_rate),
     "meets_threshold": _is_bool,
     "pareto_optimal": _or_null(_is_bool),
 }
@@ -180,7 +188,7 @@ class _ShapeCheck:
                 self.require(present and present.issubset(suite_ids), f"{where}.results")
                 for name in SUITES:
                     if name in present:
-                        self.metrics(entry["results"][name], entry, f"{where}.results.{name}")
+                        self.metrics(entry["results"][name], entry, SUITES[name], f"{where}.results.{name}")
         self.require(len(set(ids)) == len(ids), "$.models")
         self.require(used == set(suite_ids), "$.suites")
 
@@ -198,12 +206,15 @@ class _ShapeCheck:
             self.text(entry["pricing_as_of"], _is_date, f"{where}.pricing_as_of")
         self.require(len({entry[name] is None for name in _PRICE_KEYS}) == 1, f"{where}.pricing_as_of")
 
-    def metrics(self, row: object, model: dict, where: str) -> None:
+    def metrics(self, row: object, model: dict, suite: Suite, where: str) -> None:
         if not self.has_keys(row, MEASURED_FIELDS + FLAG_FIELDS, where):
             return
         if not all([self.require(is_valid(row[name]), f"{where}.{name}") for name, is_valid in _METRIC_TYPES.items()]):
             return
         self.require(row["successes"] <= row["requests"], f"{where}.successes")
+        if suite.diagnose is None:
+            for name in DIAGNOSTIC_FIELDS:
+                self.require(row[name] is None, f"{where}.{name}")
         for name in ("p50_ms", "avg_ms", "p95_ms"):
             self.require((row[name] is None) == (row["successes"] == 0), f"{where}.{name}")
         cost = row["usd_per_1k_requests"]

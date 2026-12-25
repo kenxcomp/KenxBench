@@ -15,7 +15,7 @@ from typing import Callable, Iterator, Mapping
 
 from benchmarks import HARNESS_VERSION, ROOT, SCHEMA_VERSION, keystore
 from benchmarks.catalog import CatalogError, Model, load_catalog, request_fingerprint
-from benchmarks.metrics import Sample, aggregate, with_flags
+from benchmarks.metrics import CHECK_GROUPS, Sample, aggregate, with_flags
 from benchmarks.raw_documents import PublishError, check_documents, require
 from benchmarks.sanitize import Corpus, SanitizationError, dump_board, string_leaves, validate
 from benchmarks.suites import SUITES
@@ -49,11 +49,13 @@ def _merge_suites(raw_docs: list[dict]) -> list[dict]:
 
 
 def _check_same_spec(raw_docs: list[dict]) -> None:
-    """A case must be worth the same for every model, or accuracy is not comparable."""
+    """A case must be worth the same for every model, or accuracy and diagnostics are not comparable."""
     specs: dict[tuple, tuple] = {}
     for doc in raw_docs:
         for row in doc["rows"]:
-            spec = (row["possible"], row["leak_pass"] is None)
+            checks = row["checks"]
+            totals = None if checks is None else [checks[group][1] for group in CHECK_GROUPS]
+            spec = (row["possible"], row["leak_pass"] is None, totals)
             require(specs.setdefault((row["suite"], row["case_id"]), spec) == spec, row["suite"],
                     "a case is scored differently between rows")
 
@@ -68,7 +70,7 @@ def _samples(raw_docs: list[dict]) -> dict[tuple[str, str], list[Sample]]:
         for row in doc["rows"]:
             result = {name: row["result"][name] for name in
                       ("ok", "http_status", "latency_ms", "input_tokens", "output_tokens", "bare_json")}
-            scored = {name: row[name] for name in ("schema_valid", "earned", "possible", "leak_pass")}
+            scored = {name: row[name] for name in ("schema_valid", "earned", "possible", "leak_pass", "checks")}
             groups[row["suite"], row["model"]].append(Sample(**result, **scored))
     return groups
 
@@ -153,6 +155,10 @@ _COLUMNS: tuple[tuple[str, str, Callable[[object], str]], ...] = (
     ("Error rate", "error_rate", _decimals(4)),
     ("Valid schema", "schema_valid_rate", _decimals(4)),
     ("Bare JSON", "bare_json_rate", _decimals(4)),
+    ("Intent %", "intent_accuracy_pct", _decimals(2)),
+    ("Field %", "field_accuracy_pct", _decimals(2)),
+    ("Hallucination", "hallucination_rate", _decimals(4)),
+    ("Strict schema", "strict_schema_pass_rate", _decimals(4)),
     ("Leak gate", "leak_prevention_pass", _plain),
     ("Threshold", "meets_threshold", _plain),
     ("Pareto", "pareto_optimal", _plain),
