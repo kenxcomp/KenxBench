@@ -145,7 +145,11 @@ Kenotex 用例导出方式见[上文](#1-导出测试用例)。KenLedger 用例�
 .venv/bin/python3 -m benchmarks.publish results/parse-<time>.json
 ```
 
-该命令会基于指定原始结果文件重建 [`published/leaderboard.json`](published/leaderboard.json) 与 [`published/leaderboard.md`](published/leaderboard.md)。若运行不完整，或校验器检测到任何提示词文本、模型原始输出、API Key、内网地址或本地路径，将拒绝写入。可用 `--accuracy-threshold` 调整默认 85% 达标线，用 `--check` 校验已提交榜单。完整字段契约见 [`published/SCHEMA.md`](published/SCHEMA.md)。
+该命令会基于指定原始结果文件重建 [`published/leaderboard.json`](published/leaderboard.json) 与 [`published/leaderboard.md`](published/leaderboard.md)。若运行不完整，或校验器检测到任何提示词文本、模型原始输出、API Key、内网地址或本地路径，将拒绝写入。可用 `--accuracy-threshold` 调整默认 85% 达标线，用 `--check` 校验已提交榜单。榜单只由命令中列出的文件重建，因此需要保留在榜单上的每个套件都要提供原始结果；旧版评测器生成的原始文件会被拒绝。
+
+KenLedger 结果另附四项诊断指标：`intent_accuracy_pct`（意图准确率）、`field_accuracy_pct`（字段准确率）、`hallucination_rate`（用户未提及却被模型填写的比例，调用失败同样计入，越低越好）与 `strict_schema_pass_rate`（未混入其他意图字段的比例）。Kenotex 的这四项为 null。
+
+完整字段契约见 [`published/SCHEMA.md`](published/SCHEMA.md)。
 
 ## 目录结构
 
