@@ -83,8 +83,9 @@ Always show `error_rate` next to latency: a fast median over few successful call
 
 ### Diagnostics
 
-The four diagnostic fields explain a score. They do not affect `accuracy_pct`, `meets_threshold` or
-`pareto_optimal`. Percentages have 2 decimals and rates have 4.
+The four diagnostic fields break a score down. They come from checks that `accuracy_pct` already
+counts, and they decide neither `meets_threshold` nor `pareto_optimal`. Percentages have 2 decimals and
+rates have 4.
 
 - **Null means not measured**, never zero. Kenotex has no such checks, so all four are always null
   there. Show a dash, and do not plot the value.
