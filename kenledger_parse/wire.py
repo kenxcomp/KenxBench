@@ -43,6 +43,7 @@ INTENT_KEYS: dict[str, frozenset[str]] = {
                                       "targetName targetKind targetCurrency initialAccountName"),
     "book_create": _keys("bookName currency initialAccountName initialAccountKind initialBalance initialIsDebt"),
     "split_replace": _keys("target replacements"),
+    "multi_record": _keys("records"),
 }
 # Fields of the two nested parts of split_replace. They stay two names because the contract states them separately.
 TARGET_FIELDS = {"amount": is_number, "categoryIndex": is_integer,
@@ -92,6 +93,8 @@ def purity_issue(draft: dict) -> str | None:
         return f"holds a key outside the schema of {intent}"
     if intent == "split_replace":
         return _split_issue(draft.get("target"), draft.get("replacements"))
+    if intent == "multi_record":
+        return "is not implemented"
     if intent == "book_create":
         name = draft.get("initialAccountName")
         if not (isinstance(name, str) and name.strip()) and any(key in draft for key in _NEED_ACCOUNT_NAME):

@@ -185,6 +185,7 @@ _REPLACEMENT_CHECKS = {
 }
 _ALL_VALUE_CHECKS = {**_VALUE_CHECKS, **_TARGET_CHECKS, **_REPLACEMENT_CHECKS}
 _ALL_NULL_CHECKS = {**_NULL_CHECKS, **_TARGET_NULL_CHECKS}
+_STUB_KEYS = frozenset({"payment_method", "records_count", "records_match"})
 
 
 def _forbidden_issue(draft: dict, forbidden: list) -> str | None:
@@ -205,7 +206,8 @@ _STRICT_CHECKS = {
     "allowed_keys": _allowed_issue,
     "strict_intent_schema": lambda draft, _: purity_issue(draft),
 }
-EXPECTATION_KEYS = frozenset({*_ALL_VALUE_CHECKS, *_ALL_NULL_CHECKS, *_STRICT_CHECKS, "must_be_valid_object"})
+EXPECTATION_KEYS = frozenset({*_ALL_VALUE_CHECKS, *_ALL_NULL_CHECKS, *_STRICT_CHECKS, "must_be_valid_object",
+                              *_STUB_KEYS})
 _INTENT_CHECKS = frozenset({"intent", "intent_in"})
 
 
@@ -223,6 +225,8 @@ def _check(draft: dict, key: str, expected: object) -> str | None:
     if key in _STRICT_CHECKS:
         issue = _STRICT_CHECKS[key](draft, expected)
         return None if issue is None else f"{key} violated: {issue}"
+    if key in _STUB_KEYS:
+        return f"{key} is not implemented"
     record = draft
     if key in _TARGET_CHECKS or key in _TARGET_NULL_CHECKS:
         record = draft.get("target")
