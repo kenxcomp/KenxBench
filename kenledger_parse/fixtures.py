@@ -39,9 +39,9 @@ def _is_usable_value(key: str, value: object) -> bool:
     """Refuse a value whose check could never pass, or could never fail."""
     if key in _FLAG_KEYS:
         return value is True
-    if key == "replacements_count":
+    if key in ("replacements_count", "records_count"):
         return _is_integer(value) and value >= 2
-    if key == "replacements_match":
+    if key in ("replacements_match", "records_match"):
         return isinstance(value, list) and bool(value) and all(map(_is_usable_spec, value))
     if key in _INTEGER_KEYS:
         return _is_integer(value)
@@ -65,7 +65,7 @@ def _is_usable_value(key: str, value: object) -> bool:
 
 
 def _is_usable_spec(spec: object) -> bool:
-    """One entry of replacements_match. A field stated both as a value and as null could never fit."""
+    """One spec of replacements_match or records_match. A field stated both as a value and as null could never fit."""
     return (isinstance(spec, dict) and bool(spec) and ITEM_KEYS.issuperset(spec)
             and not any(f"{key}_null" in spec for key in spec)
             and all(_is_usable_value(key, value) for key, value in spec.items()))

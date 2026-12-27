@@ -46,16 +46,35 @@ INTENT_KEYS: dict[str, frozenset[str]] = {
     "multi_record": _keys("records"),
 }
 # Fields of the two nested parts of split_replace. They stay two names because the contract states them separately.
+# An entry of multi_record has the fields of a replacement.
 TARGET_FIELDS = {"amount": is_number, "categoryIndex": is_integer,
                  **dict.fromkeys(("kind", "note", "dateISO", "paymentMethod"), is_text)}
 REPLACEMENT_FIELDS = dict(TARGET_FIELDS)
-_REPLACEMENT_KINDS = ("expense", "income", "transfer")
+_ENTRY_KINDS = ("expense", "income", "transfer")
 _NEED_ACCOUNT_NAME = ("initialAccountKind", "initialBalance", "initialIsDebt")
 
 
 def has_field_types(record: dict, fields: dict) -> bool:
     """Whether every listed field is absent, null or of its type."""
     return all(record.get(name) is None or has_type(record[name]) for name, has_type in fields.items())
+
+
+def _entries_issue(entries: object, noun: str) -> str | None:
+    """The rules that the entry lists of split_replace and multi_record share. The noun is only for the issue."""
+    if not isinstance(entries, list) or not 2 <= len(entries) <= 10:
+        return f"needs a list of 2 to 10 {noun}s"
+    for entry in entries:
+        if not isinstance(entry, dict):
+            return f"holds a {noun} that is not an object"
+        if any(key not in REPLACEMENT_FIELDS for key in entry):
+            return f"holds a key outside the schema of a {noun}"
+        if not has_field_types(entry, REPLACEMENT_FIELDS):
+            return f"holds a {noun} field of the wrong type"
+        if entry.get("amount") is None or entry["amount"] <= 0:
+            return f"holds a {noun} without a positive amount"
+        if entry.get("kind") not in _ENTRY_KINDS:
+            return f"holds a {noun} without a known kind"
+    return None
 
 
 def _split_issue(target: object, replacements: object) -> str | None:
@@ -67,20 +86,15 @@ def _split_issue(target: object, replacements: object) -> str | None:
         return "states nothing about the target"
     if not has_field_types(target, TARGET_FIELDS):
         return "holds a target field of the wrong type"
-    if not isinstance(replacements, list) or not 2 <= len(replacements) <= 10:
-        return "needs a list of 2 to 10 replacements"
-    for entry in replacements:
-        if not isinstance(entry, dict):
-            return "holds a replacement that is not an object"
-        if any(key not in REPLACEMENT_FIELDS for key in entry):
-            return "holds a key outside the schema of a replacement"
-        if not has_field_types(entry, REPLACEMENT_FIELDS):
-            return "holds a replacement field of the wrong type"
-        if entry.get("amount") is None or entry["amount"] <= 0:
-            return "holds a replacement without a positive amount"
-        if entry.get("kind") not in _REPLACEMENT_KINDS:
-            return "holds a replacement without a known kind"
-    return None
+    return _entries_issue(replacements, "replacement")
+
+
+def _records_issue(records: object) -> str | None:
+    issue = _entries_issue(records, "record")
+    # Presence counts, as for the initial account of a book: a null category on a transfer is refused too.
+    if issue is None and any(entry["kind"] == "transfer" and "categoryIndex" in entry for entry in records):
+        return "holds a transfer record with a category"
+    return issue
 
 
 def purity_issue(draft: dict) -> str | None:
@@ -94,7 +108,7 @@ def purity_issue(draft: dict) -> str | None:
     if intent == "split_replace":
         return _split_issue(draft.get("target"), draft.get("replacements"))
     if intent == "multi_record":
-        return "is not implemented"
+        return _records_issue(draft.get("records"))
     if intent == "book_create":
         name = draft.get("initialAccountName")
         if not (isinstance(name, str) and name.strip()) and any(key in draft for key in _NEED_ACCOUNT_NAME):
