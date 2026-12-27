@@ -1,9 +1,13 @@
 """Boundaries of the wire tables and the purity check."""
+import math
+
 from benchmarks.testkit import OfflineTestCase
 from kenledger_parse.scoring import _FIELD_TYPES
-from kenledger_parse.wire import INTENT_KEYS, purity_issue
+from kenledger_parse.wire import INTENT_KEYS, REPLACEMENT_FIELDS, TARGET_FIELDS, has_field_types, purity_issue
 
 BOOK = {"intent": "book_create", "bookName": "Fern Diary"}
+PART = {"amount": 4, "kind": "expense"}
+SPLIT = {"intent": "split_replace", "target": {"note": "Blue Kettle"}, "replacements": [PART, PART]}
 
 
 class WireTest(OfflineTestCase):
@@ -13,6 +17,8 @@ class WireTest(OfflineTestCase):
             draft = {**dict.fromkeys(allowed), "intent": intent}
             if intent == "book_create":
                 draft["initialAccountName"] = "Jar"  # its dependent keys may not be present without it
+            if intent == "split_replace":
+                draft = SPLIT  # the one intent whose own keys may not be null
             self.assertIsNone(purity_issue(draft), intent)
             for key in (every_key | {"zebra", ""}) - allowed:
                 self.assertIsNotNone(purity_issue({**draft, key: None}), (intent, key))
@@ -37,3 +43,60 @@ class WireTest(OfflineTestCase):
                                  (1, "asset", True), (True, "credit", True), (True, None, True)):
             draft = {**named, "initialIsDebt": debt, "initialAccountKind": kind}
             self.assertIs(purity_issue(draft) is None, pure, draft)
+
+
+class SplitReplaceTest(OfflineTestCase):
+    def refuse(self, **change):
+        issue = purity_issue({**SPLIT, **change})
+        self.assertIsNotNone(issue, change)
+        self.assertNotIn("zq9", issue)
+
+    def test_own_optional_keys_may_be_null(self):
+        blank_target, blank_part = dict.fromkeys(TARGET_FIELDS), dict.fromkeys(REPLACEMENT_FIELDS)
+        self.assertIsNone(purity_issue({**SPLIT, "target": {**blank_target, "amount": 0},
+                                        "replacements": [{**blank_part, **PART}, PART]}))
+        self.refuse(target=blank_target)
+        self.refuse(target={})
+
+    def test_number_of_replacements(self):
+        for count in range(13):
+            pure = purity_issue({**SPLIT, "replacements": [PART] * count}) is None
+            self.assertIs(pure, 2 <= count <= 10, count)
+
+    def test_both_containers_are_required(self):
+        for key in ("target", "replacements"):
+            self.assertIsNotNone(purity_issue({name: value for name, value in SPLIT.items() if name != key}), key)
+            for wrong in (None, "zq9", 3, True, [], (PART, PART)):
+                self.refuse(**{key: wrong})
+        self.refuse(replacements={"0": PART, "1": PART})
+
+    def test_foreign_keys_count_even_when_null(self):
+        for key in ("zq9", "replacements", "intent", 5, None):
+            self.refuse(target={**SPLIT["target"], key: None})
+            self.refuse(replacements=[PART, {**PART, key: None}])
+        self.refuse(zq9=None)
+
+    def test_every_replacement_is_checked(self):
+        for wrong in (None, "zq9", [PART], {}, {"amount": 4}, {"kind": "income"}):
+            self.refuse(replacements=[PART, wrong])
+            self.refuse(replacements=[wrong, PART])
+        for amount in (None, 0, 0.0, -1, True, "4", math.nan, math.inf, [4], {"x": 4}):
+            self.refuse(replacements=[PART, {**PART, "amount": amount}])
+        for kind in (None, "", "Expense", "zq9", 1, ["expense"], {"expense": 1}):
+            self.refuse(replacements=[PART, {**PART, "kind": kind}])
+        for amount in (0.01, 10**5000):
+            self.assertIsNone(purity_issue({**SPLIT, "replacements": [PART, {**PART, "amount": amount}]}))
+
+    def test_nested_types(self):
+        wrongs = {**dict.fromkeys(("kind", "note", "dateISO", "paymentMethod"), (1, True, ["zq9"], {"zq9": 1})),
+                  "categoryIndex": (1.0, "1", False, [1]), "amount": ("1", True, math.nan, -math.inf, [1])}
+        self.assertEqual(wrongs.keys(), TARGET_FIELDS.keys() | REPLACEMENT_FIELDS.keys())
+        for field, values in wrongs.items():
+            for wrong in values:
+                self.assertFalse(has_field_types({field: wrong}, TARGET_FIELDS), (field, wrong))
+                self.refuse(target={**SPLIT["target"], field: wrong})
+                self.refuse(replacements=[{**PART, field: wrong}, PART])
+
+    def test_field_types_ignore_missing_null_and_unlisted_fields(self):
+        for record in ({}, {"note": None}, {"zebra": 1, 5: []}, {"amount": -2, "note": ""}):
+            self.assertTrue(has_field_types(record, TARGET_FIELDS), record)

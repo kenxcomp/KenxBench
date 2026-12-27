@@ -13,6 +13,16 @@ def book(tag, name, expectations, clean, wrong_fields, lost):
                     {"bookName": name, **clean}, wrong_fields, lost)
 
 
+LANTERN_TARGET = {
+    "dateISO": "2024-03-15", "note": "Paper Lantern Kit", "kind": "expense", "categoryIndex": 6,
+}
+LANTERN_REPLACEMENTS = [
+    {"amount": 7, "kind": "expense", "note": "Wire frame"},
+    {"amount": 3.25, "kind": "expense", "note": "Paper sleeve"},
+    {"amount": 2, "kind": "expense", "note": "Cotton cord"},
+]
+
+
 SCENARIOS = (
     book("A1", "Fern Journal",
          {"currency_null": True, "initial_account_name_null": True, "initial_account_kind_null": True,
@@ -97,19 +107,38 @@ SCENARIOS = (
     book("D4", "Bronze Leaves", {"forbid_keys": ["amount", "dateISO", "categoryIndex"]},
          {}, {"amount": None, "dateISO": None, "categoryIndex": None},
          "forbid_keys strict_intent_schema"),
+    scenario("E1", "split_replace",
+             {"split_target_date": "2024-03-15", "split_target_note_contains": ["paper", "lantern kit"],
+              "split_target_kind": "expense", "split_target_category_index_in": [6],
+              "split_target_amount_null": True, "replacements_count": 3,
+              "replacements_match": [
+                  {"amount": 2, "note_contains": "cord"},
+                  {"amount": 7, "note_contains": "frame"},
+                  {"amount": 3.25, "note_contains": "sleeve"},
+              ]},
+             {"target": LANTERN_TARGET, "replacements": LANTERN_REPLACEMENTS},
+             {"target": {**LANTERN_TARGET, "amount": 19}, "replacements": LANTERN_REPLACEMENTS[:2]},
+             "split_target_amount_null replacements_count replacements_match"),
+    scenario("E2", "correct", {"amount": 6, "forbid_keys": ["target", "replacements"]},
+             {"amount": 6, "note": "Tin whistle"}, {"target": None, "replacements": None},
+             "forbid_keys strict_intent_schema"),
+    scenario("E3", "cancel", {"forbid_keys": ["target", "replacements"]},
+             {"note": "Felt moon"}, {"target": None, "replacements": None},
+             "forbid_keys strict_intent_schema"),
 )
 
 
 class ScenarioTests(OfflineTestCase):
-    def test_all_23_groups_award_full_clean_credit_and_exact_wrong_answer_losses(self):
-        tags = {f"{prefix}{index}" for prefix, count in (("A", 6), ("B", 8), ("C", 5), ("D", 4))
+    def test_kl14_all_26_groups_award_full_clean_credit_and_exact_wrong_answer_losses(self):
+        tags = {f"{prefix}{index}" for prefix, count in (("A", 6), ("B", 8), ("C", 5), ("D", 4), ("E", 3))
                 for index in range(1, count + 1)}
-        self.assertEqual(len(SCENARIOS), 23)
+        self.assertEqual(len(SCENARIOS), 26)
         self.assertEqual({tag for tag, *_ in SCENARIOS}, tags)
         for tag, expected, clean, wrong, lost in SCENARIOS:
-            with self.subTest(group=tag):
+            with self.subTest(group=tag, answer="clean"):
                 self.assertEqual(score_case(clean, expected, tag)[:2], (len(expected), len(expected)))
+            with self.subTest(group=tag, answer="wrong"):
                 self.assertEqual(score_case(wrong, expected, tag)[:2], (len(expected) - len(lost), len(expected)))
-                for key, value in expected.items():
-                    with self.subTest(key=key):
-                        self.assertEqual(score_case(wrong, {key: value}, tag)[:2], (int(key not in lost), 1))
+            for key, value in expected.items():
+                with self.subTest(group=tag, answer="wrong", key=key):
+                    self.assertEqual(score_case(wrong, {key: value}, tag)[:2], (int(key not in lost), 1))

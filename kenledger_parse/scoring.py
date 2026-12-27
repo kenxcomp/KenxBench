@@ -1,38 +1,22 @@
 """Field-level scorer for KenLedger bookkeeping drafts. Rules: benchmarks/DESIGN.md."""
 from __future__ import annotations
 
-import math
 from decimal import Decimal, InvalidOperation
 from typing import Iterable
 
-from kenledger_parse.wire import purity_issue
-
-
-def _is_integer(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _is_number(value: object) -> bool:
-    return _is_integer(value) or (isinstance(value, float) and math.isfinite(value))
-
-
-def _is_text(value: object) -> bool:
-    return isinstance(value, str)
-
-
-def _is_bool(value: object) -> bool:
-    return isinstance(value, bool)
-
+from kenledger_parse.wire import (
+    REPLACEMENT_FIELDS, TARGET_FIELDS, has_field_types, is_bool, is_integer, is_number, is_text, purity_issue,
+)
 
 _FIELD_TYPES = {
     **dict.fromkeys((
         "kind", "currency", "dateISO", "note", "bookName", "initialAccountName", "initialAccountKind",
         "targetKind", "targetName", "targetCurrency", "sourceBookName", "sourceAccountName",
         "destinationBookName", "destinationAccountName", "accountName", "accountKind",
-    ), _is_text),
-    **dict.fromkeys(("amount", "initialBalance", "balance", "creditLimit"), _is_number),
-    **dict.fromkeys(("categoryIndex", "periods", "statementDay", "dueDay"), _is_integer),
-    **dict.fromkeys(("initialIsDebt", "isDebt"), _is_bool),
+    ), is_text),
+    **dict.fromkeys(("amount", "initialBalance", "balance", "creditLimit"), is_number),
+    **dict.fromkeys(("categoryIndex", "periods", "statementDay", "dueDay"), is_integer),
+    **dict.fromkeys(("initialIsDebt", "isDebt"), is_bool),
 }
 
 
@@ -41,12 +25,19 @@ def _has_intent(draft: dict) -> bool:
     return isinstance(intent, str) and bool(intent.strip())
 
 
+def _has_split_structure(draft: dict) -> bool:
+    target, replacements = draft.get("target"), draft.get("replacements")
+    return (isinstance(target, dict) and has_field_types(target, TARGET_FIELDS) and isinstance(replacements, list)
+            and all(isinstance(entry, dict) and has_field_types(entry, REPLACEMENT_FIELDS) for entry in replacements))
+
+
 def is_valid_draft(draft: object) -> bool:
     """The structural check: object, non-empty string intent, right JSON type per known field."""
     if not isinstance(draft, dict) or not _has_intent(draft):
         return False
     # The *_null expectations treat null as "not stated", so null counts as absent here too.
-    return all(draft.get(name) is None or has_type(draft[name]) for name, has_type in _FIELD_TYPES.items())
+    return has_field_types(draft, _FIELD_TYPES) and (
+        draft["intent"] != "split_replace" or _has_split_structure(draft))
 
 
 def _decimal(value: object) -> Decimal | None:
@@ -58,11 +49,11 @@ def _decimal(value: object) -> Decimal | None:
 
 
 def _amount_equals(actual: object, expected: object) -> bool:
-    return _is_number(actual) and _decimal(actual) == _decimal(expected)
+    return is_number(actual) and _decimal(actual) == _decimal(expected)
 
 
 def _integer_equals(actual: object, expected: object) -> bool:
-    return _is_integer(actual) and _is_integer(expected) and actual == expected
+    return is_integer(actual) and is_integer(expected) and actual == expected
 
 
 def _integer_in(actual: object, allowed: list) -> bool:
@@ -70,7 +61,7 @@ def _integer_in(actual: object, allowed: list) -> bool:
 
 
 def _bool_equals(actual: object, expected: object) -> bool:
-    return _is_bool(actual) and actual is expected
+    return is_bool(actual) and actual is expected
 
 
 def _text_equals(actual: object, expected: object) -> bool:
@@ -127,6 +118,73 @@ _NULL_CHECKS = {
     "initial_is_debt_null": "initialIsDebt",
     "target_currency_null": "targetCurrency",
 }
+# The same two tables for the target of a split_replace, which must be an object
+_TARGET_CHECKS = {
+    "split_target_date": ("dateISO", _text_equals),
+    "split_target_note_contains": ("note", _note_contains),
+    "split_target_kind": ("kind", _text_equals),
+    "split_target_category_index_in": ("categoryIndex", _integer_in),
+}
+_TARGET_NULL_CHECKS = {"split_target_amount_null": "amount"}
+# The same two tables for one replacement, as the specs of replacements_match state it
+_ITEM_CHECKS = {
+    **{key: _VALUE_CHECKS[key] for key in ("kind", "amount", "note_contains", "category_index_in", "date")},
+    "payment_method": ("paymentMethod", _text_equals),
+}
+_ITEM_NULL_CHECKS = {"date_null": "dateISO", "payment_method_null": "paymentMethod"}
+ITEM_KEYS = frozenset({*_ITEM_CHECKS, *_ITEM_NULL_CHECKS})
+
+
+def _fits(entry: object, spec: dict) -> bool:
+    if not isinstance(entry, dict) or not ITEM_KEYS.issuperset(spec):
+        return False
+    return all(entry.get(_ITEM_NULL_CHECKS[key]) is None if key in _ITEM_NULL_CHECKS
+               else _ITEM_CHECKS[key][1](entry.get(_ITEM_CHECKS[key][0]), value) for key, value in spec.items())
+
+
+def _count_equals(actual: object, expected: object) -> bool:
+    return isinstance(actual, list) and _integer_equals(len(actual), expected)
+
+
+def _replacements_match(actual: object, specs: list) -> bool:
+    """Whether every spec can have a fitting entry of its own, in any order.
+
+    Augmenting paths: a spec may take an entry from another spec that can move on. Taking the first
+    free entry would refuse valid answers, and trying every order is exponential.
+    """
+    if not isinstance(actual, list) or len(actual) != len(specs):
+        return False
+    fitting = [[index for index, entry in enumerate(actual) if _fits(entry, spec)] for spec in specs]
+    entry_of: dict[int, int] = {}  # spec -> entry
+    spec_of: dict[int, int] = {}  # entry -> spec
+    for start in range(len(specs)):
+        reached_from: dict[int, int] = {}  # entry -> spec that wants it
+        queue, free = [start], None
+        for spec in queue:  # grows while a wanted entry is taken; a loop, so a long path cannot exhaust the stack
+            for entry in fitting[spec]:
+                if entry not in reached_from:
+                    reached_from[entry] = spec
+                    if entry not in spec_of:
+                        free = entry
+                        break
+                    queue.append(spec_of[entry])
+            if free is not None:
+                break
+        if free is None:
+            return False
+        while free is not None:  # hand the entries over along the path, back to the start
+            spec = spec_of[free] = reached_from[free]
+            previous = entry_of.get(spec)
+            entry_of[spec], free = free, previous
+    return True
+
+
+_REPLACEMENT_CHECKS = {
+    "replacements_count": ("replacements", _count_equals),
+    "replacements_match": ("replacements", _replacements_match),
+}
+_ALL_VALUE_CHECKS = {**_VALUE_CHECKS, **_TARGET_CHECKS, **_REPLACEMENT_CHECKS}
+_ALL_NULL_CHECKS = {**_NULL_CHECKS, **_TARGET_NULL_CHECKS}
 
 
 def _forbidden_issue(draft: dict, forbidden: list) -> str | None:
@@ -147,7 +205,7 @@ _STRICT_CHECKS = {
     "allowed_keys": _allowed_issue,
     "strict_intent_schema": lambda draft, _: purity_issue(draft),
 }
-EXPECTATION_KEYS = frozenset({*_VALUE_CHECKS, *_NULL_CHECKS, *_STRICT_CHECKS, "must_be_valid_object"})
+EXPECTATION_KEYS = frozenset({*_ALL_VALUE_CHECKS, *_ALL_NULL_CHECKS, *_STRICT_CHECKS, "must_be_valid_object"})
 _INTENT_CHECKS = frozenset({"intent", "intent_in"})
 
 
@@ -165,14 +223,19 @@ def _check(draft: dict, key: str, expected: object) -> str | None:
     if key in _STRICT_CHECKS:
         issue = _STRICT_CHECKS[key](draft, expected)
         return None if issue is None else f"{key} violated: {issue}"
-    if key in _NULL_CHECKS:
-        actual = draft.get(_NULL_CHECKS[key])
+    record = draft
+    if key in _TARGET_CHECKS or key in _TARGET_NULL_CHECKS:
+        record = draft.get("target")
+        if not isinstance(record, dict):
+            return f"{key} violated: needs a target object"
+    if key in _ALL_NULL_CHECKS:
+        actual = record.get(_ALL_NULL_CHECKS[key])
         if actual is None and _has_intent(draft):
             return None
         return f"{key} violated: got={_show(actual)} (needs a non-empty intent)"
-    if key in _VALUE_CHECKS:
-        field, passes = _VALUE_CHECKS[key]
-        actual = draft.get(field)
+    if key in _ALL_VALUE_CHECKS:
+        field, passes = _ALL_VALUE_CHECKS[key]
+        actual = record.get(field)
         return None if passes(actual, expected) else f"{key} expected={_show(expected)} got={_show(actual)}"
     return f"unknown expectation key {key!r:.40}"
 
@@ -198,8 +261,8 @@ def diagnose(draft: object, expected: dict) -> dict[str, tuple[int, int]]:
     strict = [passed[key] for key in _STRICT_CHECKS if key in passed]
     return {
         "intent": count(_INTENT_CHECKS),
-        "field": count((_VALUE_CHECKS.keys() - _INTENT_CHECKS) | _NULL_CHECKS.keys()),
-        "null_guard": count(_NULL_CHECKS),
+        "field": count((_ALL_VALUE_CHECKS.keys() - _INTENT_CHECKS) | _ALL_NULL_CHECKS.keys()),
+        "null_guard": count(_ALL_NULL_CHECKS),
         # One per request, so that a case declaring three strict keys does not weigh three times.
         "strict_schema": (int(bool(strict) and all(strict)), int(bool(strict))),
     }
