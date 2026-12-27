@@ -139,6 +139,141 @@ class ScoringTests(OfflineTestCase):
         self.assertEqual(diagnose({"intent": "record"}, {"must_be_valid_object": True}),
                          dict.fromkeys(names, (0, 0)))
 
+    def test_kl9_each_new_key_awards_one_point(self):
+        for key, expected in SPLIT_EXPECTED.items():
+            with self.subTest(key=key):
+                self.assertEqual(score_case(SPLIT_DRAFT, {key: expected}, "lantern")[:2], (1, 1))
+        for amount_fields in ({}, {"amount": None}):
+            with self.subTest(target_amount=amount_fields):
+                draft = {**SPLIT_DRAFT, "target": {"note": "Paper lantern", **amount_fields}}
+                expected = {"split_target_amount_null": True}
+                self.assertEqual(score_case(draft, expected, "lantern")[:2], (1, 1))
+        with self.subTest(key="split_target_note_contains", expected="LANTERN"):
+            self.assertEqual(score_case(SPLIT_DRAFT, {"split_target_note_contains": "LANTERN"},
+                                        "lantern")[:2], (1, 1))
+
+    def test_kl9_refuses_wrong_values_types_and_containers(self):
+        for key, field, wrong_values in (
+            ("split_target_date", "dateISO", ("2024-03-16", True, 20240315)),
+            ("split_target_note_contains", "note", ("Only a lantern", ["Paper", "lantern"], True)),
+            ("split_target_kind", "kind", ("income", "Expense", 1, True)),
+            ("split_target_category_index_in", "categoryIndex", (2, True, "1", 1.0)),
+            ("split_target_amount_null", "amount", (0, False, "", 15)),
+        ):
+            for value in wrong_values:
+                with self.subTest(key=key, actual=value):
+                    draft = {**SPLIT_DRAFT, "target": {**SPLIT_DRAFT["target"], field: value}}
+                    self.assertEqual(score_case(draft, {key: SPLIT_EXPECTED[key]}, "lantern")[:2], (0, 1))
+            for target_fields in ({}, {"target": None}, {"target": []}, {"target": "Paper lantern"}):
+                with self.subTest(key=key, target=target_fields):
+                    draft = {"intent": "split_replace", **target_fields}
+                    self.assertEqual(score_case(draft, {key: SPLIT_EXPECTED[key]}, "lantern")[:2], (0, 1))
+        for intent_fields in ({}, {"intent": ""}, {"intent": None}):
+            with self.subTest(intent=intent_fields):
+                draft = {"target": SPLIT_DRAFT["target"], **intent_fields}
+                self.assertEqual(score_case(draft, {"split_target_amount_null": True}, "lantern")[:2], (0, 1))
+        for value in (None, "12", {"one": 1, "two": 2}, [{"amount": 5}]):
+            with self.subTest(replacements=value):
+                draft = {**SPLIT_DRAFT, "replacements": value}
+                self.assertEqual(score_case(draft, {"replacements_count": 2}, "lantern")[:2], (0, 1))
+
+    def test_kl10_matching_ignores_order_and_can_reassign_a_first_fit(self):
+        first, second = SPLIT_DRAFT["replacements"]
+        for entries in ([first, second], [second, first]):
+            with self.subTest(entries=entries):
+                self.assertEqual(score_case(
+                    {**SPLIT_DRAFT, "replacements": entries},
+                    {"replacements_match": [{"kind": "expense"}, {"amount": 12.30}]},
+                    "lantern",
+                )[:2], (1, 1))
+
+    def test_kl10_each_item_key_can_match(self):
+        for key, expected, field, good_values, _ in ITEM_MATCH_CASES:
+            for value in good_values:
+                with self.subTest(key=key, actual=value):
+                    self.assert_item_match(key, expected, field, value, 1)
+
+    def test_kl10_each_item_key_can_fail(self):
+        for key, expected, field, _, bad_values in ITEM_MATCH_CASES:
+            for value in bad_values:
+                with self.subTest(key=key, actual=value):
+                    self.assert_item_match(key, expected, field, value, 0)
+
+    def assert_item_match(self, key, expected, field, value, points):
+        entry = {"kind": "expense", "amount": 5, field: value}
+        anchor = {"kind": "transfer", "amount": 27, "dateISO": "2024-03-17", "paymentMethod": "chits"}
+        draft = {**SPLIT_DRAFT, "replacements": [entry, anchor]}
+        spec = [{"amount": 27, "kind": "transfer"}, {key: expected}]
+        self.assertEqual(score_case(draft, {"replacements_match": spec}, "lantern")[:2], (points, 1))
+
+    def test_kl10_matching_rejects_missing_surplus_invalid_or_reused_entries(self):
+        first, second = SPLIT_DRAFT["replacements"]
+        specs = [{"amount": 12.3}, {"amount": 12.3}]
+        for entries in (None, {}, [first], [first, first, first], [first, None], [first, second]):
+            with self.subTest(entries=entries):
+                self.assertEqual(score_case(
+                    {**SPLIT_DRAFT, "replacements": entries}, {"replacements_match": specs}, "lantern",
+                )[:2], (0, 1))
+
+    def test_kl10_duplicate_specs_can_match_distinct_equal_entries(self):
+        first = SPLIT_DRAFT["replacements"][0]
+        draft = {**SPLIT_DRAFT, "replacements": [first, dict(first)]}
+        expected = {"replacements_match": [{"amount": 12.3}, {"amount": 12.3}]}
+        self.assertEqual(score_case(draft, expected, "lantern")[:2], (1, 1))
+
+    def test_kl11_rejects_invalid_nested_structures_and_field_types(self):
+        for field, wrong_values in (
+            ("target", (None, [], "lantern")),
+            ("replacements", (None, {}, "lantern", [None], [[]])),
+        ):
+            with self.subTest(missing=field):
+                self.assertFalse(is_valid_draft({k: v for k, v in SPLIT_DRAFT.items() if k != field}))
+            for value in wrong_values:
+                with self.subTest(field=field, value=value):
+                    self.assertFalse(is_valid_draft({**SPLIT_DRAFT, field: value}))
+        for field, value in (
+            ("kind", []), ("amount", True), ("amount", "5"), ("amount", float("nan")),
+            ("amount", float("inf")), ("categoryIndex", True), ("categoryIndex", 1.0),
+            ("dateISO", 7), ("note", []), ("paymentMethod", {}),
+        ):
+            for container in ("target", "replacements"):
+                with self.subTest(container=container, field=field, value=value):
+                    nested = {field: value}
+                    shaped = nested if container == "target" else [nested]
+                    self.assertFalse(is_valid_draft({**SPLIT_DRAFT, container: shaped}))
+
+    def test_kl11_optional_nulls_and_purity_only_faults_are_structurally_valid(self):
+        nulls = dict.fromkeys(("kind", "amount", "categoryIndex", "dateISO", "note", "paymentMethod"))
+        for target, entries in (
+            (nulls, [nulls, nulls]),
+            ({}, []),
+            ({"extraLanternField": []}, [{}]),
+            ({"note": "Paper lantern"}, [{"kind": "exchange", "amount": -5, "extraLanternField": None}]),
+            ({"note": "Paper lantern"}, [{"kind": "expense", "amount": 5}] * 11),
+        ):
+            with self.subTest(target=target, entries=entries):
+                self.assertTrue(is_valid_draft({**SPLIT_DRAFT, "target": target, "replacements": entries}))
+
+    def test_kl11_old_intents_keep_structural_results_but_lose_strict_credit(self):
+        for field, value in (("target", []), ("target", None), ("replacements", {}), ("replacements", None)):
+            for draft, valid in (({"intent": "correct"}, True), ({"intent": "correct", "amount": "5"}, False)):
+                with self.subTest(field=field, value=value, valid=valid):
+                    with_stray = {**draft, field: value}
+                    self.assertEqual(is_valid_draft(draft), valid)
+                    self.assertEqual(is_valid_draft(with_stray), valid)
+                    self.assertEqual(score_case(with_stray, {"strict_intent_schema": True}, "lantern")[:2], (0, 1))
+
+    def test_kl12_diagnose_groups_new_keys_and_preserves_missing_answer_totals(self):
+        wrong = {**SPLIT_DRAFT, "target": {**SPLIT_DRAFT["target"], "amount": 15}}
+        for draft, fields, null_guards in ((SPLIT_DRAFT, 7, 1), (wrong, 6, 0), (None, 0, 0)):
+            with self.subTest(draft=draft, result="diagnostics"):
+                self.assertEqual(diagnose(draft, SPLIT_EXPECTED), {
+                    "field": (fields, 7), "null_guard": (null_guards, 1),
+                    "intent": (0, 0), "strict_schema": (0, 0),
+                })
+            with self.subTest(draft=draft, result="score"):
+                self.assertEqual(score_case(draft, SPLIT_EXPECTED, "lantern")[:2], (fields, 7))
+
 
 STRING_FIELDS = (
     ("book_name", "bookName"), ("initial_account_name", "initialAccountName"),
@@ -165,4 +300,32 @@ NULL_CASES = (
     ("initial_account_name_null", "initialAccountName"), ("initial_account_kind_null", "initialAccountKind"),
     ("initial_balance_null", "initialBalance"), ("initial_is_debt_null", "initialIsDebt"),
     ("target_currency_null", "targetCurrency"),
+)
+
+
+SPLIT_DRAFT = {
+    "intent": "split_replace",
+    "target": {"dateISO": "2024-03-15", "note": "Paper Lantern", "kind": "expense", "categoryIndex": 1},
+    "replacements": [{"amount": 12.3, "kind": "expense"}, {"amount": 5, "kind": "expense"}],
+}
+SPLIT_EXPECTED = {
+    "split_target_date": "2024-03-15",
+    "split_target_note_contains": ["PAPER", "lantern"],
+    "split_target_kind": "expense",
+    "split_target_category_index_in": [1, 3],
+    "split_target_amount_null": True,
+    "replacements_count": 2,
+    "replacements_match": [{"amount": 5}, {"amount": 12.30}],
+}
+ITEM_MATCH_CASES = (
+    ("kind", "expense", "kind", ("expense",), ("income", True, 1)),
+    ("amount", 12.30, "amount", (12.3,), (12.31, "12.30", True, float("nan"), float("inf"))),
+    ("amount", 1, "amount", (1,), (True, "1")),
+    ("payment_method", "tokens", "paymentMethod", ("tokens",), ("Tokens", 1, True)),
+    ("note_contains", "PAPER", "note", ("Paper stars",), ("Canvas stars", ["PAPER"])),
+    ("note_contains", ["PAPER", "STARS"], "note", ("Paper stars",), ("Paper moons", ["PAPER", "STARS"])),
+    ("category_index_in", [1, 3], "categoryIndex", (1, 3), (2, True, "1", 1.0)),
+    ("date", "2024-03-15", "dateISO", ("2024-03-15",), ("2024-03-16", 20240315, True)),
+    ("date_null", True, "dateISO", (None,), ("2024-03-15", False)),
+    ("payment_method_null", True, "paymentMethod", (None,), ("tokens", False)),
 )

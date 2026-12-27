@@ -213,7 +213,7 @@ class RunnerTest(OfflineTestCase):
         self.assertEqual((code, row["earned"], row["issues"]), (0, 0.0, ["scorer failed: TypeError"]))
 
     def test_v2_version_constants(self):
-        self.assertEqual((HARNESS_VERSION, SCHEMA_VERSION, RAW_SCHEMA_VERSION), (2, 2, 2))
+        self.assertEqual((HARNESS_VERSION, SCHEMA_VERSION, RAW_SCHEMA_VERSION), (3, 2, 2))
 
     def test_raw_diagnostics_distinguish_suites_and_failed_calls(self):
         root = make_root(self.folder)
