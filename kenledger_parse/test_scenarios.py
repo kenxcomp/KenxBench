@@ -23,6 +23,12 @@ LANTERN_REPLACEMENTS = [
 ]
 
 
+COMET = {"amount": 5, "kind": "expense", "note": "Felt comet"}
+MOON = {"amount": 7, "kind": "expense", "note": "Silver moon"}
+STAR = {"amount": 3, "kind": "expense", "note": "Paper star"}
+RECORD_FOREIGN_KEYS = ["records", "target", "replacements"]
+
+
 SCENARIOS = (
     book("A1", "Fern Journal",
          {"currency_null": True, "initial_account_name_null": True, "initial_account_kind_null": True,
@@ -125,14 +131,51 @@ SCENARIOS = (
     scenario("E3", "cancel", {"forbid_keys": ["target", "replacements"]},
              {"note": "Felt moon"}, {"target": None, "replacements": None},
              "forbid_keys strict_intent_schema"),
+    scenario("F1", "multi_record",
+             {"records_count": 3, "records_match": [
+                 {"amount": 5, "note_contains": "comet"}, {"amount": 7, "note_contains": "moon"},
+                 {"amount": 3, "note_contains": "star"},
+             ]},
+             {"records": [COMET, MOON, STAR]}, {"records": [COMET, MOON]},
+             "records_count records_match"),
+    scenario("F2", "record",
+             {"kind": "expense", "amount": 12, "payment_method": "tokens", "category_index_in": [6],
+              "forbid_keys": RECORD_FOREIGN_KEYS},
+             {"kind": "expense", "amount": 12, "paymentMethod": "tokens", "categoryIndex": 6},
+             {"records": None}, "forbid_keys strict_intent_schema"),
+    scenario("F3", "multi_record",
+             {"records_count": 2, "records_match": [
+                 {"amount": 8, "note_contains": "comet"}, {"amount": 7, "note_contains": "moon"},
+             ]},
+             {"records": [{**COMET, "amount": 8}, MOON]},
+             {"records": [COMET, {**MOON, "amount": 8}]}, "records_match"),
+    scenario("F4", "multi_record",
+             {"records_count": 3, "records_match": [
+                 {"amount": 5, "note_contains": "comet"}, {"amount": 7, "note_contains": "moon"},
+                 {"amount": 3, "note_contains": "star"},
+             ]},
+             {"records": [COMET, MOON, STAR]}, {"records": [STAR]},
+             "records_count records_match strict_intent_schema"),
+    scenario("F5", "record",
+             {"kind": "expense", "amount": 3, "payment_method": "tokens", "forbid_keys": RECORD_FOREIGN_KEYS},
+             {"kind": "expense", "amount": 3, "paymentMethod": "tokens"},
+             dict.fromkeys(RECORD_FOREIGN_KEYS), "forbid_keys strict_intent_schema"),
+    scenario("F6", "split_replace",
+             {"split_target_date": "2024-03-15", "split_target_note_contains": "lantern kit",
+              "split_target_amount_null": True, "replacements_count": 3, "replacements_match": [
+                  {"amount": 7, "note_contains": "frame"}, {"amount": 3.25, "note_contains": "sleeve"},
+                  {"amount": 2, "note_contains": "cord"},
+              ], "forbid_keys": ["records"]},
+             {"target": LANTERN_TARGET, "replacements": LANTERN_REPLACEMENTS},
+             {"records": None}, "forbid_keys strict_intent_schema"),
 )
 
 
 class ScenarioTests(OfflineTestCase):
-    def test_kl14_all_26_groups_award_full_clean_credit_and_exact_wrong_answer_losses(self):
-        tags = {f"{prefix}{index}" for prefix, count in (("A", 6), ("B", 8), ("C", 5), ("D", 4), ("E", 3))
+    def test_kl21_all_32_groups_award_full_clean_credit_and_exact_wrong_answer_losses(self):
+        tags = {f"{prefix}{index}" for prefix, count in (("A", 6), ("B", 8), ("C", 5), ("D", 4), ("E", 3), ("F", 6))
                 for index in range(1, count + 1)}
-        self.assertEqual(len(SCENARIOS), 26)
+        self.assertEqual(len(SCENARIOS), 32)
         self.assertEqual({tag for tag, *_ in SCENARIOS}, tags)
         for tag, expected, clean, wrong, lost in SCENARIOS:
             with self.subTest(group=tag, answer="clean"):

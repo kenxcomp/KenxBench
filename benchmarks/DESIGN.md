@@ -1,10 +1,11 @@
 # Unified parse benchmark: locked plan
 
-Status: implemented, harness version 3. First version planned at `c9c4d16`. The KenLedger suite v2
+Status: implemented, harness version 4. First version planned at `c9c4d16`. The KenLedger suite v2
 (more expectation keys, strict wire checks, four diagnostics, board schema 2) has its own agreement in
 [the v2 plan](../docs/plans/2026-12-25-kenledger-parse-suite-v2.md). Harness version 3 adds the `split_replace`
-intent, agreed in [its own plan](../docs/plans/2026-12-27-kenledger-split-replace-v1.md). The rules of both are
-described here.
+intent, agreed in [its own plan](../docs/plans/2026-12-27-kenledger-split-replace-v1.md). Harness version 4 adds the
+`multi_record` intent and cases with a session context, agreed in
+[a third plan](../docs/plans/2026-12-27-kenledger-multi-record-v1.md). The rules of all three are described here.
 
 One harness runs the same market LLMs against two natural-language parsing suites, Kenotex
 (todos and events) and KenLedger (bookkeeping), talking to each provider directly. It keeps full
@@ -109,6 +110,7 @@ maximum depends only on `expected`. An answer that is not an object earns zero o
 | `date`, `date_null` | `dateISO` equals the `YYYY-MM-DD` value; or is absent or null |
 | `note_contains` | `note` contains the string, or every string in the list, ignoring case |
 | `installment_periods` | `periods` is that integer |
+| `payment_method` | `paymentMethod` equals the value exactly |
 | `book_name`, `initial_account_name`, `initial_account_kind` | `bookName`, `initialAccountName`, `initialAccountKind` equals the value exactly |
 | `target_kind`, `target_name`, `target_currency` | `targetKind`, `targetName`, `targetCurrency` equals the value exactly |
 | `source_book_name`, `source_account_name`, `destination_book_name`, `destination_account_name` | `sourceBookName`, `sourceAccountName`, `destinationBookName`, `destinationAccountName` equals the value exactly |
@@ -124,6 +126,7 @@ maximum depends only on `expected`. An answer that is not an object earns zero o
 | `split_target_amount_null` | `target` is an object whose `amount` is absent or null |
 | `replacements_count` | `replacements` is a list with exactly that many entries |
 | `replacements_match` | `replacements` is a list that pairs off with the listed specs, see below |
+| `records_count`, `records_match` | The same two checks on the list `records` |
 | `forbid_keys` | None of the listed wire keys is present, not even as null |
 | `allowed_keys` | Every key of the answer is in the list |
 | `strict_intent_schema` | The purity check below passes |
@@ -132,22 +135,25 @@ maximum depends only on `expected`. An answer that is not an object earns zero o
 - Booleans never count as numbers. A numeric string is not a number.
 - `target` and `replacements` belong to the intent `split_replace`: one recorded entry is replaced by several.
   A `target` that is not an object fails every `split_target_*` key.
-- `replacements_match` holds one spec per expected entry. A spec states any of `kind`, `amount`,
+- `records` belongs to the intent `multi_record`: one answer holds several new entries.
+- `replacements_match` and `records_match` hold one spec per expected entry. A spec states any of `kind`, `amount`,
   `payment_method`, `note_contains`, `category_index_in`, `date`, `date_null` and `payment_method_null`, each
-  compared like the top-level key of that name (`payment_method` is exact text in `paymentMethod`). The key
-  passes when there are as many entries as specs and each spec can be given an entry of its own that fits it.
-  Order does not matter, and the search is exact, so a loose spec never takes the only entry a strict one fits.
-  There is no partial credit inside the key; `replacements_count` is the separate, softer signal.
+  compared like the top-level key of that name. `payment_method_null` exists only inside a spec (`paymentMethod` is
+  absent or null). The key passes when there are as many entries as specs and each spec can be given an entry of
+  its own that fits it. Order does not matter, and the search is exact, so a loose spec never takes the only entry
+  a strict one fits.
+  There is no partial credit inside the key; `replacements_count` or `records_count` is the separate, softer signal.
 - A `*_null` key, `forbid_keys` and `allowed_keys` are earned only if the answer is an object with a
   non-empty `intent`, so `{}` cannot collect points for saying nothing.
 - The loader refuses a value whose check could never pass or never fail: a flag other than `true`, a
   boolean where a number belongs, an empty list, `allowed_keys` without `intent`, or `forbid_keys` with it.
-  Likewise a `replacements_count` under 2, and in `replacements_match` an empty spec, an unknown key, an
+  Likewise a `replacements_count` or `records_count` under 2, and in a `*_match` list an empty spec, an unknown key, an
   unusable value, or a field stated both with a value and as null.
 - Structural check: an object, a non-empty string `intent`, and the right JSON type for each field
   in the table that is present. An answer that declares `split_replace` also needs an object `target` and a
-  list of objects `replacements`, with the right types inside. It does not copy server limits or cross-field
-  rules. The board may therefore count an answer that the server would still reject; the limits section says so.
+  list of objects `replacements`, and one that declares `multi_record` a list of objects `records`, with the right
+  types inside. It does not copy server limits or cross-field rules. The board may therefore count an answer that
+  the server would still reject; the limits section says so.
 
 **Purity check** (`strict_intent_schema`). It asks whether the answer uses only the wire format of the
 intent it declares:
@@ -161,6 +167,8 @@ intent it declares:
    value. `replacements` is a list of 2 to 10 objects, each with an `amount` above zero and a `kind` of
    `expense`, `income` or `transfer`. Inside both, only `amount kind categoryIndex note dateISO paymentMethod`
    may appear, a foreign key fails even as null, and every non-null value has the right JSON type.
+6. `multi_record` has `records`, a list under the same rules as `replacements`. In addition, an entry of kind
+   `transfer` has no `categoryIndex`, not even as null.
 
 | Intent | Keys besides `intent` |
 |---|---|
@@ -172,9 +180,10 @@ intent it declares:
 | `compound_create_transfer` | `amount currency dateISO note sourceBookName sourceAccountName targetName targetKind targetCurrency initialAccountName` |
 | `book_create` | `bookName currency initialAccountName initialAccountKind initialBalance initialIsDebt` |
 | `split_replace` | `target replacements` |
+| `multi_record` | `records` |
 
 The declared intent counts, not the expected one, so a wrong but self-consistent intent costs only the
-intent check. A key of the declared intent may be null, except under rules 3 and 5. This measures clean
+intent check. A key of the declared intent may be null, except under rules 3, 5 and 6. This measures clean
 output and is in places stricter than what the app accepts.
 
 ### Check groups
@@ -184,7 +193,7 @@ output and is in places stricter than what the app accepts.
 | Group | Expectation keys | Unit |
 |---|---|---|
 | `intent` | `intent`, `intent_in` | one per key |
-| `field` | every value key, the `split_target_*` and `replacements_*` keys, and every `*_null` key | one per key |
+| `field` | every value key, the `split_target_*`, `replacements_*` and `records_*` keys, and every `*_null` key | one per key |
 | `null_guard` | every `*_null` key, `split_target_amount_null` included; a subset of `field` | one per key |
 | `strict_schema` | `forbid_keys`, `allowed_keys`, `strict_intent_schema` | one per request, passed only if every declared one passes |
 
@@ -194,7 +203,7 @@ The Kenotex suite has no groups.
 
 ### Fixture export contract
 
-For `dump_kenledger_eval_fixtures`: 26 behaviors, at least one case each, with an `id` that starts with
+For `dump_kenledger_eval_fixtures`: 32 behaviors, at least one case each, with an `id` that starts with
 the group tag (`a1_`, ...). The server owns prompts, inputs and category tables. Every group also
 declares `intent` and `strict_intent_schema: true`. Discounts and AA/advances are handled on the client
 and stay out of these fixtures.
@@ -232,8 +241,17 @@ and stay out of these fixtures.
 | E1 | One past entry is replaced by several entries, and its old total is not stated | `split_target_date`, `split_target_note_contains`, `split_target_kind`, `split_target_category_index_in`, `split_target_amount_null`, `replacements_count`, `replacements_match` |
 | E2 | A correction of a single entry is not a split | `intent` is `correct`, the corrected field, `forbid_keys` with `target`, `replacements` |
 | E3 | A cancellation of a single entry is not a split | `intent` is `cancel`, `forbid_keys` with `target`, `replacements` |
+| **F** | **Several entries, session context and their traps** | |
+| F1 | One message states several new entries | `intent` is `multi_record`, `records_count`, `records_match` |
+| F2 | With a session context of several entries, the message merges them into one | `intent` is `record`, `kind`, `amount`, `payment_method`, `category_index_in`, `forbid_keys` with `records`, `target`, `replacements` |
+| F3 | With a session context, the message changes one entry and leaves the others | `intent` is `multi_record`, `records_count`, `records_match` over all entries |
+| F4 | With a session context, the message adds an entry | `intent` is `multi_record`, `records_count`, `records_match` over old and new entries |
+| F5 | One new entry is not a list | `intent` is `record`, `kind`, `amount`, `payment_method`, `forbid_keys` with `records`, `target`, `replacements` |
+| F6 | Splitting a past entry is still a split | `intent` is `split_replace`, `split_target_date`, `split_target_note_contains`, `split_target_amount_null`, `replacements_count`, `replacements_match`, `forbid_keys` with `records` |
 
 An E1 case declares a target key only if its input states that fact. All E1 cases together cover all seven keys.
+The input of an F2, F3 or F4 case is a JSON string with `text`, `currentDate` and `sessionContext`, the entries drafted
+earlier in the session. The loader and the runner pass it on as it is.
 
 ## Catalog
 
@@ -472,10 +490,12 @@ All offline. Synthetic text only, never copied from a server repo. A test guard 
 | KL2 | `kenledger_parse/test_fixtures.py` | Valid load; missing file message; duplicate ID, bad types, empty or unknown expectation refused |
 | KL3, KL6 | `kenledger_parse/test_scoring.py` | Each v2 key and field type; check groups, one strict unit per request, missing answers, agreement with the score |
 | KL4 | `kenledger_parse/test_wire.py` | Purity per intent, null keys of other intents, the account dependency, asset with debt |
-| KL5, KL14 | `kenledger_parse/test_scenarios.py` | All 26 export groups: a clean answer earns everything, a typical wrong one loses exactly the named keys |
-| KL7, KL13 | `kenledger_parse/test_fixtures.py` | Usable and unusable values of every v2 and split key, and of every key inside a spec |
+| KL5, KL14, KL21 | `kenledger_parse/test_scenarios.py` | All 32 export groups: a clean answer earns everything, a typical wrong one loses exactly the named keys |
+| KL7, KL13, KL20 | `kenledger_parse/test_fixtures.py` | Usable and unusable values of every v2, split and `multi_record` key, and of every key inside a spec; an input that carries a session context |
 | KL8 | `kenledger_parse/test_wire.py` | Purity of `split_replace`: both parts, their keys, types and limits; both parts foreign to every other intent |
 | KL9 to KL12 | `kenledger_parse/test_scoring.py` | The seven split keys, exact matching, the nested structural check, their check groups |
+| KL15 | `kenledger_parse/test_wire.py` | Purity of `multi_record`: its list, entry keys, types and limits, no category on a transfer; `records` foreign to every other intent |
+| KL16 to KL19 | `kenledger_parse/test_scoring.py` | `payment_method` and the two `records_*` keys, exact matching, the structural check of `paymentMethod` and `records`, their check group |
 | SU1, SU2 | `benchmarks/test_suites.py` | Kenotex uses the original scorer object; leak case and structural check per suite |
 | CA1 | `benchmarks/test_catalog.py` | Committed catalog valid; bad URL, key, option and price refused; every key name is in the template and the template is blank |
 | KS1 | `benchmarks/test_keystore.py` | Init modes and no overwrite; tracked, unignored, symlinked, wide-open and non-git cases refused before reading; errors reveal no value |
@@ -486,7 +506,7 @@ All offline. Synthetic text only, never copied from a server repo. A test guard 
 | ME3 | `benchmarks/test_metrics.py` | Threshold at 85.00 and custom; leak gate states; Pareto dominance, ties, nulls and separation by suite |
 | ME4 | `benchmarks/test_metrics.py` | Hand-computed diagnostics, null without checks, failed calls, no effect on flags |
 | RU1 | `benchmarks/test_runner.py` | Dry run touches no key or transport; raw file mode, location and content; `partial` and `complete`; missing key handling |
-| RU2, RU3 | `benchmarks/test_runner.py` | Check counters per suite, for failed calls and for scorer errors; the three version numbers |
+| RU2, RU3, RU4 | `benchmarks/test_runner.py` | Check counters per suite, for failed calls and for scorer errors; the three version numbers |
 | SA1, SA2 | `benchmarks/test_sanitize.py` | One planted case per rule, in JSON and in Markdown, including Chinese text; error text does not repeat it; a clean board passes; diagnostics out of range or on Kenotex refused |
 | PU1, PU2 | `benchmarks/test_publish.py` | End to end from a fake transport; each refusal, malformed check counters included; failure leaves both old files byte-identical; Markdown matches JSON |
 | RE1 | `benchmarks/test_repo_contract.py` | Ignore rules; nothing tracked under `secrets/` or `results/`; committed board and SCHEMA example valid; standard library imports only; Python 3.10 syntax; 500-line limit; no module shadows the standard library |

@@ -1,5 +1,5 @@
 from benchmarks.testkit import OfflineTestCase
-from kenledger_parse.scoring import diagnose, is_valid_draft, score_case
+from kenledger_parse.scoring import EXPECTATION_KEYS, diagnose, is_valid_draft, score_case
 
 
 class ScoringTests(OfflineTestCase):
@@ -275,6 +275,117 @@ class ScoringTests(OfflineTestCase):
                 self.assertEqual(score_case(draft, SPLIT_EXPECTED, "lantern")[:2], (fields, 7))
 
 
+
+    def test_kl16_new_expectations_award_only_their_own_point(self):
+        self.assertLessEqual(MULTI_EXPECTED.keys() | {"payment_method"}, EXPECTATION_KEYS)
+        for key, good, bad in (
+            ("payment_method", {"intent": "record", "paymentMethod": "1"}, (
+                {"intent": "record"}, *({"intent": "record", "paymentMethod": value}
+                                      for value in (None, True, 1, "2")),
+            )),
+            ("records_count", MULTI_DRAFT, (
+                {"intent": "multi_record"}, *({**MULTI_DRAFT, "records": value}
+                    for value in (None, True, 2, "12", {"a": 1, "b": 2}, MULTI_DRAFT["records"][:1])),
+            )),
+            ("records_match", MULTI_DRAFT, (
+                {"intent": "multi_record"}, *({**MULTI_DRAFT, "records": value}
+                    for value in (None, True, 2, "12", {"a": 1, "b": 2}, [1, "5"])),
+            )),
+        ):
+            expected = {key: "1" if key == "payment_method" else MULTI_EXPECTED[key]}
+            for answer, points in ((good, 1), *((answer, 0) for answer in bad)):
+                with self.subTest(key=key, answer=answer):
+                    self.assertEqual(score_case(answer, expected, "comet")[:2], (points, 1))
+
+    def test_kl17_records_matching_finds_a_bijection_in_either_order(self):
+        first, second = MULTI_DRAFT["records"]
+        for entries, specs, points in (
+            ([first, second], [{"kind": "expense"}, {"amount": 12.3}], 1),
+            ([second, first], [{"kind": "expense"}, {"amount": 12.3}], 1),
+            ([first, dict(first)], [{"amount": 12.3}] * 2, 1),
+            ([first, second], [{"amount": 12.3}] * 2, 0),
+            ([first], [{"amount": 12.3}] * 2, 0),
+            ([first, first, first], [{"amount": 12.3}] * 2, 0),
+            ([first, None], [{"amount": 12.3}] * 2, 0),
+        ):
+            with self.subTest(entries=entries, specs=specs):
+                self.assertEqual(score_case(
+                    {**MULTI_DRAFT, "records": entries}, {"records_match": specs}, "comet",
+                )[:2], (points, 1))
+
+    def test_kl17_records_matching_checks_each_item_key(self):
+        anchor = {"kind": "transfer", "amount": 27, "dateISO": "2024-03-17", "paymentMethod": "chits"}
+        for key, expected, field, good, bad in ITEM_MATCH_CASES:
+            specs = [{"amount": 27, "kind": "transfer"}, {key: expected}]
+            for values, points in ((good, 1), (bad, 0)):
+                for value in values:
+                    with self.subTest(key=key, expected=expected, value=value):
+                        entry = {"kind": "expense", "amount": 5, field: value}
+                        draft = {**MULTI_DRAFT, "records": [entry, anchor]}
+                        self.assertEqual(score_case(draft, {"records_match": specs}, "comet")[:2],
+                                         (points, 1))
+
+    def test_kl17_matchers_read_only_their_own_lists(self):
+        entries = MULTI_DRAFT["records"]
+        wrong = [{"amount": 9, "kind": "transfer"}] * 2
+        specs = MULTI_EXPECTED["records_match"]
+        for field, other in (("records", "replacements"), ("replacements", "records")):
+            intent = "multi_record" if field == "records" else "split_replace"
+            expected = {f"{field}_match": specs}
+            for answer, points in (
+                ({field: entries, other: wrong}, 1),
+                ({field: wrong, other: entries}, 0),
+                ({other: entries}, 0),
+            ):
+                with self.subTest(field=field, answer=answer):
+                    self.assertEqual(score_case({"intent": intent, **answer}, expected, "comet")[:2],
+                                     (points, 1))
+
+    def test_kl18_payment_method_type_applies_to_old_and_new_intents(self):
+        for base in ({"intent": "record"}, SPLIT_DRAFT, MULTI_DRAFT):
+            self.assertTrue(is_valid_draft(base))
+            for value, valid in (("tokens", True), (None, True), (1, False), (True, False), ([], False)):
+                with self.subTest(intent=base["intent"], payment_method=value):
+                    self.assertEqual(is_valid_draft({**base, "paymentMethod": value}), valid)
+
+    def test_kl18_records_structure_checks_types_and_leaves_purity_to_strict_scoring(self):
+        with self.subTest(records="missing"):
+            self.assertFalse(is_valid_draft({"intent": "multi_record"}))
+        nulls = dict.fromkeys(("kind", "amount", "categoryIndex", "dateISO", "note", "paymentMethod"))
+        for records in (
+            [], [{}], [nulls, nulls], MULTI_DRAFT["records"] * 6,
+            [{"kind": "exchange", "amount": -5, "inventedCometKey": None}],
+            [{"kind": "transfer", "amount": 5, "categoryIndex": None}],
+            [{"kind": "transfer", "amount": 5, "categoryIndex": 3}],
+        ):
+            with self.subTest(valid_records=records):
+                self.assertTrue(is_valid_draft({**MULTI_DRAFT, "records": records}))
+        for records in (
+            None, {}, "comet", [None], [[]],
+            *([{field: value}] for field, value in (
+                ("kind", []), ("amount", True), ("amount", "5"), ("amount", float("nan")),
+                ("amount", float("inf")), ("categoryIndex", True), ("categoryIndex", 1.0),
+                ("dateISO", 7), ("note", []), ("paymentMethod", {}),
+            )),
+        ):
+            with self.subTest(invalid_records=records):
+                self.assertFalse(is_valid_draft({**MULTI_DRAFT, "records": records}))
+
+    def test_kl18_stray_records_do_not_change_old_intent_structure(self):
+        for value in (None, {}, [None]):
+            with self.subTest(records=value):
+                self.assertTrue(is_valid_draft({"intent": "record", "records": value}))
+                self.assertFalse(is_valid_draft({"intent": "record", "records": value, "amount": "5"}))
+
+    def test_kl19_diagnostics_count_new_keys_only_as_field_checks(self):
+        expected = {**MULTI_EXPECTED, "payment_method": "tokens"}
+        for draft, passed in (({**MULTI_DRAFT, "paymentMethod": "tokens"}, 3), (MULTI_DRAFT, 2), (None, 0)):
+            with self.subTest(draft=draft):
+                self.assertEqual(diagnose(draft, expected), {
+                    "field": (passed, 3), "null_guard": (0, 0), "intent": (0, 0), "strict_schema": (0, 0),
+                })
+
+
 STRING_FIELDS = (
     ("book_name", "bookName"), ("initial_account_name", "initialAccountName"),
     ("initial_account_kind", "initialAccountKind"), ("target_kind", "targetKind"),
@@ -329,3 +440,6 @@ ITEM_MATCH_CASES = (
     ("date_null", True, "dateISO", (None,), ("2024-03-15", False)),
     ("payment_method_null", True, "paymentMethod", (None,), ("tokens", False)),
 )
+
+MULTI_DRAFT = {"intent": "multi_record", "records": SPLIT_DRAFT["replacements"]}
+MULTI_EXPECTED = {"records_count": 2, "records_match": [{"amount": 5}, {"amount": 12.3}]}

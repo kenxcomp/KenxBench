@@ -22,6 +22,7 @@ FIELDS = {
     "destination_account_name": ("destinationAccountName", "Box"), "account_name": ("accountName", "Card"),
     "account_kind": ("accountKind", "credit"), "balance": ("balance", 0), "is_debt": ("isDebt", True),
     "credit_limit": ("creditLimit", 500), "statement_day": ("statementDay", 1), "due_day": ("dueDay", 20),
+    "payment_method": ("paymentMethod", "Tin"),
 }
 NULLS = {"amount_null": "amount", "category_index_null": "categoryIndex", "date_null": "dateISO",
          "currency_null": "currency", "book_name_null": "bookName", "initial_account_name_null": "initialAccountName",
@@ -37,6 +38,8 @@ SPECS = [{"kind": "income", "amount": 5.0, "payment_method": "Tin", "date_null":
 SPLIT_KEYS = {"split_target_date": "2031-04-02", "split_target_note_contains": "garden",
               "split_target_kind": "expense", "split_target_category_index_in": [3, 4],
               "split_target_amount_null": True, "replacements_count": 2, "replacements_match": SPECS}
+MULTI = {"intent": "multi_record", "records": PARTS}
+RECORDS_KEYS = {"records_count": 2, "records_match": SPECS}
 STRICT = {"forbid_keys": ["bookName"], "allowed_keys": ["intent", "note"], "strict_intent_schema": True}
 
 
@@ -63,10 +66,11 @@ class ScoringTest(OfflineTestCase):
         }
         nulls = dict.fromkeys(NULLS, True)
         full = {**DRAFT, **dict(FIELDS.values())}
-        self.assertEqual({*expected, *nulls, *STRICT, *SPLIT_KEYS}, EXPECTATION_KEYS)
-        self.assertEqual(len(EXPECTATION_KEYS), 50)
+        self.assertEqual({*expected, *nulls, *STRICT, *SPLIT_KEYS, *RECORDS_KEYS}, EXPECTATION_KEYS)
+        self.assertEqual(len(EXPECTATION_KEYS), 53)
         self.assertEqual(self.points(SPLIT, SPLIT_KEYS), (7.0, 7.0))
-        self.assertEqual(self.points(full, expected), (30.0, 30.0))
+        self.assertEqual(self.points(MULTI, RECORDS_KEYS), (2.0, 2.0))
+        self.assertEqual(self.points(full, expected), (31.0, 31.0))
         self.assertEqual(self.points(blank, {**nulls, **STRICT}), (13.0, 13.0))
         self.assertEqual(self.points(full, {**nulls, **STRICT}), (0.0, 13.0))
         self.assertEqual(self.points({}, {**nulls, **STRICT}), (0.0, 13.0))
@@ -111,8 +115,8 @@ class ScoringTest(OfflineTestCase):
 
     def test_nothing_a_draft_holds_can_raise(self):
         expected = {**{key: value for key, (_, value) in FIELDS.items()}, **dict.fromkeys(NULLS, True), **STRICT,
-                    **SPLIT_KEYS, "must_be_valid_object": True, "intent": "record", "intent_in": ["record"],
-                    "category_index_in": [1], "note_contains": "x"}
+                    **SPLIT_KEYS, **RECORDS_KEYS, "must_be_valid_object": True, "intent": "record",
+                    "intent_in": ["record"], "category_index_in": [1], "note_contains": "x"}
         fields = {field for field, _ in FIELDS.values()} | set(NULLS.values()) | {"intent", "note"}
         for odd in ([], {"x": 1}, {1, 2}, 10**5000, math.nan, -math.inf, "\ud800", b"x", TooDeep()):
             for draft in (odd, dict.fromkeys(fields, odd), {"intent": odd}, {"intent": "record", 5: odd, None: odd}):
@@ -120,9 +124,10 @@ class ScoringTest(OfflineTestCase):
                 diagnose(draft, expected)
             nested = dict.fromkeys(SPLIT["target"].keys() | {"amount", "paymentMethod", 5, None}, odd)
             for target, parts in ((odd, odd), (nested, [nested, nested]), (nested, [odd, odd]), ({5: odd}, [None, 3])):
-                draft = {"intent": "split_replace", "target": target, "replacements": parts}
-                self.points(draft, expected)
-                diagnose(draft, expected)
+                for draft in ({"intent": "split_replace", "target": target, "replacements": parts},
+                              {"intent": "multi_record", "records": parts}):
+                    self.points(draft, expected)
+                    diagnose(draft, expected)
 
     def test_unknown_key_costs_a_point(self):
         self.assertEqual(self.points(DRAFT, {"intent": "record", "amuont": 1}), (1.0, 2.0))
@@ -241,6 +246,45 @@ class SplitReplaceTest(OfflineTestCase):
         self.assertTrue(is_valid_draft({**DRAFT, "target": 3, "replacements": "x"}))
 
 
+class MultiRecordTest(OfflineTestCase):
+    def earns(self, key, value, **draft):
+        return score_case({**MULTI, **draft}, {key: value}, "c")[0] == 1
+
+    def test_each_list_key_reads_its_own_list(self):
+        for name, other in (("records", "replacements"), ("replacements", "records")):
+            for key, value in ((f"{name}_count", 2), (f"{name}_match", SPECS)):
+                self.assertEqual(score_case({"intent": "x", name: PARTS}, {key: value}, "c")[0], 1, key)
+                self.assertEqual(score_case({"intent": "x", other: PARTS}, {key: value}, "c")[0], 0, key)
+
+    def test_count_and_match_need_a_list_of_that_length(self):
+        for records in (None, "ab", {"a": 1, "b": 2}, 2, [], PARTS[:1], PARTS * 2):
+            for key, value in RECORDS_KEYS.items():
+                self.assertFalse(self.earns(key, value, records=records), (key, records))
+
+    def test_match_ignores_the_order_and_moves_a_loose_spec(self):
+        self.assertTrue(self.earns("records_match", SPECS, records=PARTS[::-1]))
+        for specs in ([{"date_null": True}] * 2, [{"kind": "income"}] * 2):
+            self.assertFalse(self.earns("records_match", specs), specs)
+        # Both entries fit the loose spec, and the strict one needs the entry that comes first.
+        self.assertTrue(self.earns("records_match", [{"amount": 5}, {"kind": "income"}],
+                                   records=[PARTS[1], {**PARTS[1], "kind": "expense"}][::-1]))
+        self.assertTrue(self.earns("records_match", [{"amount": 5}, {"kind": "income"}],
+                                   records=[PARTS[1], {**PARTS[1], "kind": "expense"}]))
+
+    def test_structure(self):
+        self.assertTrue(is_valid_draft(MULTI))
+        # Counts, required fields, amounts, kind names, foreign keys and the transfer rule belong to the purity check.
+        for records in ([], PARTS[:1], PARTS * 6, [{}], [{"amount": -1, "kind": "gift"}], [{"note": None, "zebra": []}],
+                        [{"amount": 4, "kind": "transfer", "categoryIndex": 3}]):
+            self.assertTrue(is_valid_draft({**MULTI, "records": records}), records)
+        for records in (None, {}, "x", 3, [PARTS[0], None], [PARTS[0], [PARTS[1]]], [{"amount": math.nan}],
+                        [{"categoryIndex": True}], [{"paymentMethod": 1}], [{"kind": ["expense"]}]):
+            self.assertFalse(is_valid_draft({**MULTI, "records": records}), records)
+        self.assertFalse(is_valid_draft({"intent": "multi_record"}))
+        self.assertTrue(is_valid_draft({**DRAFT, "records": "x"}))
+        self.assertTrue(is_valid_draft({**SPLIT, "records": 3}))
+
+
 class DiagnoseTest(OfflineTestCase):
     EXPECTED = {"intent": "record", "intent_in": ["record"], "amount": 4, "currency_null": True, "date_null": True,
                 "must_be_valid_object": True, **STRICT}
@@ -258,8 +302,8 @@ class DiagnoseTest(OfflineTestCase):
                              {"intent": (0, 2), "field": (0, 3), "null_guard": (0, 2), "strict_schema": (0, 1)})
 
     def test_every_key_but_the_structural_one_is_in_exactly_one_scoring_group(self):
-        values = {**{key: value for key, (_, value) in FIELDS.items()}, **STRICT, **SPLIT_KEYS, "note_contains": "x",
-                  "intent_in": ["x"], "category_index_in": [1]}
+        values = {**{key: value for key, (_, value) in FIELDS.items()}, **STRICT, **SPLIT_KEYS, **RECORDS_KEYS,
+                  "note_contains": "x", "intent_in": ["x"], "category_index_in": [1]}
         for key in EXPECTATION_KEYS:
             groups = diagnose(None, {key: values.get(key, True)})
             wanted = 0 if key == "must_be_valid_object" else 1
@@ -272,6 +316,12 @@ class DiagnoseTest(OfflineTestCase):
         copied_total = {**SPLIT, "target": {**SPLIT["target"], "amount": 17.3}}
         self.assertEqual(diagnose(copied_total, SPLIT_KEYS)["null_guard"], (0, 1))
         self.assertEqual(diagnose(None, SPLIT_KEYS)["field"], (0, 7))
+
+    def test_record_groups(self):
+        expected = {"payment_method": "Tin", **RECORDS_KEYS}
+        for draft, passed in (({**MULTI, "paymentMethod": "Tin"}, 3), (MULTI, 2), (SPLIT, 0), (None, 0)):
+            self.assertEqual(diagnose(draft, expected),
+                             {"intent": (0, 0), "field": (passed, 3), "null_guard": (0, 0), "strict_schema": (0, 0)})
 
 
 class LoaderTest(OfflineTestCase):
@@ -316,15 +366,28 @@ class LoaderTest(OfflineTestCase):
                 self.assertIn(key, str(caught.exception))
                 self.assertNotIn("zq9", str(caught.exception))
 
+    def test_record_values(self):
+        self.assertEqual(len(self.load({"payment_method": "Tin", **RECORDS_KEYS})), 1)
+        bad = {"payment_method": ("", None, 3, ["zq9"]), "records_count": (1, 0, -2, True, 2.0, "zq9", None),
+               "records_match": ([], {}, "zq9", None, [{}], [SPECS[0], "zq9"], [{"zq9": 1}], [{"book_name": "zq9"}],
+                                 [{"payment_method": "zq9", "payment_method_null": True}])}
+        for key, values in bad.items():
+            for value in values:
+                with self.assertRaises(FixtureError, msg=(key, value)) as caught:
+                    self.load({key: value})
+                self.assertIn(f"expected.{key}", str(caught.exception))
+                self.assertNotIn("zq9", str(caught.exception))
+
     def test_item_values_follow_the_rule_of_the_same_key(self):
         for item in ({"kind": ""}, {"kind": 1}, {"amount": True}, {"amount": math.nan}, {"amount": "5"},
                      {"payment_method": ""}, {"payment_method": None}, {"note_contains": []}, {"note_contains": [""]},
                      {"category_index_in": []}, {"category_index_in": [False]}, {"date": "05.04.2031"},
                      {"date_null": False}, {"payment_method_null": 1}):
-            with self.assertRaises(FixtureError, msg=item):
-                self.load({"replacements_match": [SPECS[0], item]})
+            for key in ("replacements_match", "records_match"):
+                with self.assertRaises(FixtureError, msg=(key, item)):
+                    self.load({key: [SPECS[0], item]})
 
-    def test_item_only_keys_stay_unknown_for_the_whole_answer(self):
-        for expected in ({"payment_method": "Tin"}, {"payment_method_null": True}):
-            with self.assertRaises(FixtureError):
-                self.load(expected)
+    def test_item_only_key_stays_unknown_for_the_whole_answer(self):
+        self.assertEqual(ITEM_KEYS - EXPECTATION_KEYS, {"payment_method_null"})
+        with self.assertRaises(FixtureError):
+            self.load({"payment_method_null": True})

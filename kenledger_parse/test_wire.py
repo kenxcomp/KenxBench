@@ -17,6 +17,7 @@ WIRE_KEYS = {
     "compound_create_transfer": TRANSFER + " targetName targetKind targetCurrency initialAccountName",
     "book_create": "bookName currency initialAccountName initialAccountKind initialBalance initialIsDebt",
     "split_replace": "target replacements",
+    "multi_record": "records",
 }
 
 
@@ -24,6 +25,13 @@ def split_draft():
     return {
         "intent": "split_replace", "target": {"note": "Paper lantern kit"},
         "replacements": [{"amount": 5, "kind": "expense"}, {"amount": 8, "kind": "income"}],
+    }
+
+
+def multi_draft():
+    return {
+        "intent": "multi_record",
+        "records": [{"amount": 5, "kind": "expense"}, {"amount": 8, "kind": "income"}],
     }
 
 
@@ -37,7 +45,7 @@ class WireTests(OfflineTestCase):
         universe = set(" ".join(WIRE_KEYS.values()).split()) | {"inventedExtra"}
         for intent, names in WIRE_KEYS.items():
             fields = set(names.split())
-            if intent != "split_replace":
+            if intent not in {"split_replace", "multi_record"}:
                 for field in fields:
                     with self.subTest(intent=intent, own=field):
                         for value in (None, "Orchard"):
@@ -48,7 +56,12 @@ class WireTests(OfflineTestCase):
             for field in universe - fields:
                 for value in (None, "Orchard"):
                     with self.subTest(intent=intent, foreign=field, value=value):
-                        draft = split_draft() if intent == "split_replace" else {"intent": intent}
+                        if intent == "split_replace":
+                            draft = split_draft()
+                        elif intent == "multi_record":
+                            draft = multi_draft()
+                        else:
+                            draft = {"intent": intent}
                         self.assertIsNotNone(purity_issue({**draft, field: value}))
 
     def test_unknown_missing_and_non_string_intents_have_no_schema(self):
@@ -146,3 +159,70 @@ class WireTests(OfflineTestCase):
                     self.assertIsNotNone(purity_issue({
                         **base, "replacements": [first, {**second, field: value}],
                     }))
+
+    def test_kl15_multi_record_requires_exact_shape_and_pure_entries(self):
+        base = multi_draft()
+        expense, income = base["records"]
+        optional = {"dateISO": "2024-03-15", "note": "Felt comet", "paymentMethod": "tokens"}
+        for label, entries in (
+            ("minimal two", base["records"]),
+            ("full ten", [
+                {**expense, **optional, "categoryIndex": 3},
+                {**income, **optional, "categoryIndex": 4},
+                {**optional, "amount": 0.5, "kind": "transfer"},
+            ] + [{**expense, **optional, "categoryIndex": 3}] * 7),
+            ("optional nulls", [
+                {**item, **dict.fromkeys((*optional, "categoryIndex"))}
+                for item in (expense, income)
+            ]),
+        ):
+            with self.subTest(accepted=label):
+                self.assertIsNone(purity_issue({**base, "records": entries}))
+
+        self.assertIsNotNone(purity_issue({"intent": "multi_record"}))
+        for records in (None, {}, "Comet", [], [expense], [expense] * 11, [expense, None]):
+            with self.subTest(records=records):
+                self.assertIsNotNone(purity_issue({**base, "records": records}))
+        for field in ("target", "replacements", "suggestRecurring", "inventedCometKey"):
+            for value in (None, "Comet"):
+                with self.subTest(foreign=field, value=value):
+                    self.assertIsNotNone(purity_issue({**base, field: value}))
+                    self.assertIsNotNone(purity_issue({
+                        **base, "records": [expense, {**income, field: value}],
+                    }))
+
+        for field in ("amount", "kind"):
+            with self.subTest(missing=field):
+                incomplete = {key: value for key, value in income.items() if key != field}
+                self.assertIsNotNone(purity_issue({**base, "records": [expense, incomplete]}))
+        for field, values in (
+            ("amount", (None, 0, -1, True, "8", float("nan"), float("inf"))),
+            ("kind", (None, "exchange", [], True)),
+            ("dateISO", (7,)), ("categoryIndex", (True, 2.0, "2")),
+            ("note", ([],)), ("paymentMethod", ({},)),
+        ):
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    self.assertIsNotNone(purity_issue({
+                        **base, "records": [expense, {**income, field: value}],
+                    }))
+
+    def test_kl15_transfer_category_presence_is_specific_to_multi_record(self):
+        base = multi_draft()
+        expense = base["records"][0]
+        transfer = {"amount": 8, "kind": "transfer"}
+        with self.subTest(category="absent"):
+            self.assertIsNone(purity_issue({**base, "records": [expense, transfer]}))
+        for category in (3, None):
+            with self.subTest(category=category):
+                entries = [expense, {**transfer, "categoryIndex": category}]
+                self.assertIsNotNone(purity_issue({**base, "records": entries}))
+                self.assertIsNone(purity_issue({**split_draft(), "replacements": entries}))
+
+    def test_kl15_records_are_foreign_to_all_older_intents(self):
+        for intent in WIRE_KEYS.keys() - {"multi_record"}:
+            base = split_draft() if intent == "split_replace" else {"intent": intent}
+            with self.subTest(intent=intent):
+                self.assertIsNone(purity_issue(base))
+                for records in (None, multi_draft()["records"]):
+                    self.assertIsNotNone(purity_issue({**base, "records": records}))

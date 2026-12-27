@@ -8,6 +8,7 @@ from kenledger_parse.wire import INTENT_KEYS, REPLACEMENT_FIELDS, TARGET_FIELDS,
 BOOK = {"intent": "book_create", "bookName": "Fern Diary"}
 PART = {"amount": 4, "kind": "expense"}
 SPLIT = {"intent": "split_replace", "target": {"note": "Blue Kettle"}, "replacements": [PART, PART]}
+MULTI = {"intent": "multi_record", "records": [PART, PART]}
 
 
 class WireTest(OfflineTestCase):
@@ -17,8 +18,7 @@ class WireTest(OfflineTestCase):
             draft = {**dict.fromkeys(allowed), "intent": intent}
             if intent == "book_create":
                 draft["initialAccountName"] = "Jar"  # its dependent keys may not be present without it
-            if intent == "split_replace":
-                draft = SPLIT  # the one intent whose own keys may not be null
+            draft = {"split_replace": SPLIT, "multi_record": MULTI}.get(intent, draft)  # may not hold null parts
             self.assertIsNone(purity_issue(draft), intent)
             for key in (every_key | {"zebra", ""}) - allowed:
                 self.assertIsNotNone(purity_issue({**draft, key: None}), (intent, key))
@@ -100,3 +100,46 @@ class SplitReplaceTest(OfflineTestCase):
     def test_field_types_ignore_missing_null_and_unlisted_fields(self):
         for record in ({}, {"note": None}, {"zebra": 1, 5: []}, {"amount": -2, "note": ""}):
             self.assertTrue(has_field_types(record, TARGET_FIELDS), record)
+
+
+class MultiRecordTest(OfflineTestCase):
+    def refuse(self, records):
+        issue = purity_issue({**MULTI, "records": records})
+        self.assertIsNotNone(issue, records)
+        self.assertNotIn("zq9", issue)
+
+    def test_records_must_be_a_list_of_2_to_10(self):
+        for count in range(13):
+            pure = purity_issue({**MULTI, "records": [PART] * count}) is None
+            self.assertIs(pure, 2 <= count <= 10, count)
+        for wrong in (None, "zq9", 3, True, {"0": PART, "1": PART}, (PART, PART)):
+            self.refuse(wrong)
+        self.assertIsNotNone(purity_issue({"intent": "multi_record"}))
+
+    def test_entries_follow_the_rules_of_a_replacement(self):
+        wrongs = [None, "zq9", [PART], {}, {**PART, "zq9": None}, {**PART, "suggestRecurring": None}, {**PART, 5: None},
+                  *({**PART, "amount": wrong} for wrong in (None, 0, -1, True, "4", math.nan, math.inf, [4])),
+                  *({**PART, "kind": wrong} for wrong in (None, "", "zq9", 1, ["expense"], {"expense": 1})),
+                  *({**PART, field: wrong} for field in ("note", "dateISO", "paymentMethod") for wrong in (1, ["zq9"])),
+                  *({**PART, "categoryIndex": wrong} for wrong in (1.0, "1", False))]
+        for wrong in wrongs:
+            for order in ([PART, wrong], [wrong, PART]):
+                self.refuse(order)
+                split = purity_issue({**SPLIT, "replacements": order})
+                self.assertEqual(split.replace("replacement", "record"), purity_issue({**MULTI, "records": order}))
+        self.assertIsNone(purity_issue({**MULTI, "records": [{**dict.fromkeys(REPLACEMENT_FIELDS), **PART}] * 2}))
+        self.assertIsNone(purity_issue({**MULTI, "records": [PART, {**PART, "amount": 10**5000}]}))
+
+    def test_only_a_transfer_of_multi_record_may_not_hold_a_category(self):
+        for kind, index, pure in (("transfer", 3, False), ("transfer", None, False), ("expense", 3, True),
+                                  ("expense", None, True), ("income", 3, True), ("income", None, True)):
+            entry = {"amount": 4, "kind": kind, "categoryIndex": index}
+            for order in ([PART, entry], [entry, PART]):
+                self.assertIs(purity_issue({**MULTI, "records": order}) is None, pure, entry)
+                self.assertIsNone(purity_issue({**SPLIT, "replacements": order}), entry)
+        self.assertIsNone(purity_issue({**MULTI, "records": [PART, {"amount": 4, "kind": "transfer"}]}))
+
+    def test_the_transfer_rule_comes_after_the_shared_rules(self):
+        transfer = {"amount": 4, "kind": "transfer", "categoryIndex": 3}
+        self.assertEqual(purity_issue({**MULTI, "records": [transfer, None]}),
+                         purity_issue({**MULTI, "records": [PART, None]}))

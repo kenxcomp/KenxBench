@@ -12,7 +12,7 @@ _FIELD_TYPES = {
     **dict.fromkeys((
         "kind", "currency", "dateISO", "note", "bookName", "initialAccountName", "initialAccountKind",
         "targetKind", "targetName", "targetCurrency", "sourceBookName", "sourceAccountName",
-        "destinationBookName", "destinationAccountName", "accountName", "accountKind",
+        "destinationBookName", "destinationAccountName", "accountName", "accountKind", "paymentMethod",
     ), is_text),
     **dict.fromkeys(("amount", "initialBalance", "balance", "creditLimit"), is_number),
     **dict.fromkeys(("categoryIndex", "periods", "statementDay", "dueDay"), is_integer),
@@ -25,10 +25,17 @@ def _has_intent(draft: dict) -> bool:
     return isinstance(intent, str) and bool(intent.strip())
 
 
-def _has_split_structure(draft: dict) -> bool:
-    target, replacements = draft.get("target"), draft.get("replacements")
-    return (isinstance(target, dict) and has_field_types(target, TARGET_FIELDS) and isinstance(replacements, list)
-            and all(isinstance(entry, dict) and has_field_types(entry, REPLACEMENT_FIELDS) for entry in replacements))
+def _are_entries(value: object) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(entry, dict) and has_field_types(entry, REPLACEMENT_FIELDS) for entry in value)
+
+
+def _has_nested_structure(draft: dict) -> bool:
+    if draft["intent"] == "split_replace":
+        target = draft.get("target")
+        return (isinstance(target, dict) and has_field_types(target, TARGET_FIELDS)
+                and _are_entries(draft.get("replacements")))
+    return draft["intent"] != "multi_record" or _are_entries(draft.get("records"))
 
 
 def is_valid_draft(draft: object) -> bool:
@@ -36,8 +43,7 @@ def is_valid_draft(draft: object) -> bool:
     if not isinstance(draft, dict) or not _has_intent(draft):
         return False
     # The *_null expectations treat null as "not stated", so null counts as absent here too.
-    return has_field_types(draft, _FIELD_TYPES) and (
-        draft["intent"] != "split_replace" or _has_split_structure(draft))
+    return has_field_types(draft, _FIELD_TYPES) and _has_nested_structure(draft)
 
 
 def _decimal(value: object) -> Decimal | None:
@@ -104,6 +110,7 @@ _VALUE_CHECKS = {
     "credit_limit": ("creditLimit", _amount_equals),
     "statement_day": ("statementDay", _integer_equals),
     "due_day": ("dueDay", _integer_equals),
+    "payment_method": ("paymentMethod", _text_equals),
 }
 # expectation key -> draft field that must be absent or null
 _NULL_CHECKS = {
@@ -126,11 +133,9 @@ _TARGET_CHECKS = {
     "split_target_category_index_in": ("categoryIndex", _integer_in),
 }
 _TARGET_NULL_CHECKS = {"split_target_amount_null": "amount"}
-# The same two tables for one replacement, as the specs of replacements_match state it
-_ITEM_CHECKS = {
-    **{key: _VALUE_CHECKS[key] for key in ("kind", "amount", "note_contains", "category_index_in", "date")},
-    "payment_method": ("paymentMethod", _text_equals),
-}
+# The same two tables for one entry of a list, as the specs of replacements_match and records_match state it
+_ITEM_CHECKS = {key: _VALUE_CHECKS[key] for key in (
+    "kind", "amount", "note_contains", "category_index_in", "date", "payment_method")}
 _ITEM_NULL_CHECKS = {"date_null": "dateISO", "payment_method_null": "paymentMethod"}
 ITEM_KEYS = frozenset({*_ITEM_CHECKS, *_ITEM_NULL_CHECKS})
 
@@ -146,7 +151,7 @@ def _count_equals(actual: object, expected: object) -> bool:
     return isinstance(actual, list) and _integer_equals(len(actual), expected)
 
 
-def _replacements_match(actual: object, specs: list) -> bool:
+def _entries_match(actual: object, specs: list) -> bool:
     """Whether every spec can have a fitting entry of its own, in any order.
 
     Augmenting paths: a spec may take an entry from another spec that can move on. Taking the first
@@ -179,11 +184,13 @@ def _replacements_match(actual: object, specs: list) -> bool:
     return True
 
 
-_REPLACEMENT_CHECKS = {
+_LIST_CHECKS = {
     "replacements_count": ("replacements", _count_equals),
-    "replacements_match": ("replacements", _replacements_match),
+    "replacements_match": ("replacements", _entries_match),
+    "records_count": ("records", _count_equals),
+    "records_match": ("records", _entries_match),
 }
-_ALL_VALUE_CHECKS = {**_VALUE_CHECKS, **_TARGET_CHECKS, **_REPLACEMENT_CHECKS}
+_ALL_VALUE_CHECKS = {**_VALUE_CHECKS, **_TARGET_CHECKS, **_LIST_CHECKS}
 _ALL_NULL_CHECKS = {**_NULL_CHECKS, **_TARGET_NULL_CHECKS}
 
 
