@@ -1,7 +1,8 @@
 # KenxBench
 
 Benchmarks that measure how well market LLMs handle Kenx product scenarios.
-This repo is **public**; `kenotex-server` (where the prompt and the server live) is private.
+This repo is **public**; the server repos (`kenotex-server` and `kenox-server` / `kenledger-server`,
+where production prompts and servers live) are private.
 
 ## Layout
 
@@ -50,15 +51,27 @@ See [README](README.md) for fixture handling and per-runner environment variable
 
 ## Boundaries
 
+- **Cross-repo LLM evaluation boundary.** KenxBench is the sole home for cross-product LLM
+  capability evaluation, deterministic scoring, wire-schema purity checks, multi-model benchmarking,
+  and sanitized leaderboard publication across server repos (`kenotex-server`, `kenox-server`).
+  Private server repos own only production engineering constraints (concise, generalizable system
+  prompts, strict JSON Schema / `deny_unknown_fields` decoding, minimal representative few-shots)
+  plus thin local fixture export to `/tmp/*_eval_fixtures.json`. Never commit private prompts, server
+  code, or non-public test cases here, and never push patch-style prompt overfitting back onto
+  server repos.
 - **Public repo.** Never commit provider keys, `.env` files, fixture JSON (it embeds the
-  private production prompt), result JSON, host names/IPs, server paths, real user input,
-  or code and wording copied from `kenotex-server`. `.gitignore` blocks `*.json` and `*.jsonl` by default, and
+  private production prompts), result JSON, host names/IPs, server paths, real user input,
+  or code and wording copied from `kenotex-server` or `kenox-server`. Never commit non-public or
+  real-user evaluation test cases exported locally (`/tmp/kenotex_eval_fixtures.json`,
+  `/tmp/kenledger_eval_fixtures.json`). `.gitignore` blocks `*.json` and `*.jsonl` by default, and
   publishing a reviewed, synthetic data file takes an explicit `!path` exception.
 - **What belongs here:** provider-direct runs and offline scoring of raw answers.
   **What does not:** anything that needs a running kenotex-server or its credentials and data; those private server E2E eval suites live in the separate private eval repo (`kenotex-eval`, local/Beta only — never run evals inside `kenotex-server` or against production).
-- **Parse only.** Prompt and cases are owned by kenotex-server. Cases come from its ignored cargo test
-  `dump_siliconflow_eval_fixtures`; add or change a case there, not here. A new
-  expectation key is added once, in `scoring.py`, with a test.
+- **Parse only.** Private prompts and cases live in their respective server repos. Cases come from
+  ignored cargo tests: `dump_siliconflow_eval_fixtures` in `kenotex-server` and
+  `dump_kenledger_eval_fixtures` in `kenox-server`; add or change a case there, not here. KenxBench
+  holds only abstract contract specs, deterministic scorers/validators, harness code, and sanitized
+  leaderboard outputs. A new expectation key is added once, in that suite's `scoring.py`, with a test.
 - **Unified parse benchmark only.** `published/leaderboard.*` is written by `benchmarks.publish`,
   never by hand, and its validator has no bypass. Keys live only in `secrets/api_keys.env`. Take
   model IDs and prices from provider docs, with URL and date; use null if unconfirmed. Candidate
