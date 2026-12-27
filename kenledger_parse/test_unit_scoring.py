@@ -266,7 +266,6 @@ class DiagnoseTest(OfflineTestCase):
             self.assertEqual(sum(groups[name][1] for name in ("intent", "field", "strict_schema")), wanted, key)
             self.assertEqual(groups["null_guard"][1], int(key.endswith("_null")), key)
 
-
     def test_split_groups(self):
         self.assertEqual(diagnose(SPLIT, SPLIT_KEYS),
                          {"intent": (0, 0), "field": (7, 7), "null_guard": (1, 1), "strict_schema": (0, 0)})
