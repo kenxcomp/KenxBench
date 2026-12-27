@@ -1,38 +1,20 @@
 """Field-level scorer for KenLedger bookkeeping drafts. Rules: benchmarks/DESIGN.md."""
 from __future__ import annotations
 
-import math
 from decimal import Decimal, InvalidOperation
 from typing import Iterable
 
-from kenledger_parse.wire import purity_issue
-
-
-def _is_integer(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _is_number(value: object) -> bool:
-    return _is_integer(value) or (isinstance(value, float) and math.isfinite(value))
-
-
-def _is_text(value: object) -> bool:
-    return isinstance(value, str)
-
-
-def _is_bool(value: object) -> bool:
-    return isinstance(value, bool)
-
+from kenledger_parse.wire import is_bool, is_integer, is_number, is_text, purity_issue
 
 _FIELD_TYPES = {
     **dict.fromkeys((
         "kind", "currency", "dateISO", "note", "bookName", "initialAccountName", "initialAccountKind",
         "targetKind", "targetName", "targetCurrency", "sourceBookName", "sourceAccountName",
         "destinationBookName", "destinationAccountName", "accountName", "accountKind",
-    ), _is_text),
-    **dict.fromkeys(("amount", "initialBalance", "balance", "creditLimit"), _is_number),
-    **dict.fromkeys(("categoryIndex", "periods", "statementDay", "dueDay"), _is_integer),
-    **dict.fromkeys(("initialIsDebt", "isDebt"), _is_bool),
+    ), is_text),
+    **dict.fromkeys(("amount", "initialBalance", "balance", "creditLimit"), is_number),
+    **dict.fromkeys(("categoryIndex", "periods", "statementDay", "dueDay"), is_integer),
+    **dict.fromkeys(("initialIsDebt", "isDebt"), is_bool),
 }
 
 
@@ -58,11 +40,11 @@ def _decimal(value: object) -> Decimal | None:
 
 
 def _amount_equals(actual: object, expected: object) -> bool:
-    return _is_number(actual) and _decimal(actual) == _decimal(expected)
+    return is_number(actual) and _decimal(actual) == _decimal(expected)
 
 
 def _integer_equals(actual: object, expected: object) -> bool:
-    return _is_integer(actual) and _is_integer(expected) and actual == expected
+    return is_integer(actual) and is_integer(expected) and actual == expected
 
 
 def _integer_in(actual: object, allowed: list) -> bool:
@@ -70,7 +52,7 @@ def _integer_in(actual: object, allowed: list) -> bool:
 
 
 def _bool_equals(actual: object, expected: object) -> bool:
-    return _is_bool(actual) and actual is expected
+    return is_bool(actual) and actual is expected
 
 
 def _text_equals(actual: object, expected: object) -> bool:
@@ -127,6 +109,14 @@ _NULL_CHECKS = {
     "initial_is_debt_null": "initialIsDebt",
     "target_currency_null": "targetCurrency",
 }
+# expectation key -> field of the split_replace target, or the list of replacements
+_TARGET_KEYS = frozenset({"split_target_date", "split_target_note_contains", "split_target_kind",
+                          "split_target_category_index_in"})
+_TARGET_NULL_KEYS = frozenset({"split_target_amount_null"})
+_REPLACEMENT_KEYS = frozenset({"replacements_count", "replacements_match"})
+# What one entry of replacements_match may state about its replacement
+ITEM_KEYS = frozenset({"kind", "amount", "payment_method", "note_contains", "category_index_in", "date",
+                       "date_null", "payment_method_null"})
 
 
 def _forbidden_issue(draft: dict, forbidden: list) -> str | None:
@@ -147,7 +137,8 @@ _STRICT_CHECKS = {
     "allowed_keys": _allowed_issue,
     "strict_intent_schema": lambda draft, _: purity_issue(draft),
 }
-EXPECTATION_KEYS = frozenset({*_VALUE_CHECKS, *_NULL_CHECKS, *_STRICT_CHECKS, "must_be_valid_object"})
+EXPECTATION_KEYS = frozenset({*_VALUE_CHECKS, *_NULL_CHECKS, *_STRICT_CHECKS, "must_be_valid_object",
+                              *_TARGET_KEYS, *_TARGET_NULL_KEYS, *_REPLACEMENT_KEYS})
 _INTENT_CHECKS = frozenset({"intent", "intent_in"})
 
 
@@ -165,6 +156,8 @@ def _check(draft: dict, key: str, expected: object) -> str | None:
     if key in _STRICT_CHECKS:
         issue = _STRICT_CHECKS[key](draft, expected)
         return None if issue is None else f"{key} violated: {issue}"
+    if key in _TARGET_KEYS | _TARGET_NULL_KEYS | _REPLACEMENT_KEYS:
+        return f"{key} is not implemented"
     if key in _NULL_CHECKS:
         actual = draft.get(_NULL_CHECKS[key])
         if actual is None and _has_intent(draft):
