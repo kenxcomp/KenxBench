@@ -7,13 +7,13 @@ import os
 import re
 import sys
 
-from kenledger_parse.scoring import EXPECTATION_KEYS
+from kenledger_parse.scoring import EXPECTATION_KEYS, ITEM_KEYS
 
 # (default path, name of the server test that writes it)
 PARSE = ("/tmp/kenledger_eval_fixtures.json", "dump_kenledger_eval_fixtures")
 
 _FLAG_KEYS = frozenset({"must_be_valid_object", "strict_intent_schema",
-                        *(key for key in EXPECTATION_KEYS if key.endswith("_null"))})
+                        *(key for key in EXPECTATION_KEYS | ITEM_KEYS if key.endswith("_null"))})
 _BOOLEAN_KEYS = frozenset({"initial_is_debt", "is_debt"})
 _INTEGER_KEYS = frozenset({"category_index", "installment_periods", "statement_day", "due_day"})
 _MONEY_KEYS = frozenset({"amount", "initial_balance", "balance", "credit_limit"})
@@ -39,13 +39,17 @@ def _is_usable_value(key: str, value: object) -> bool:
     """Refuse a value whose check could never pass, or could never fail."""
     if key in _FLAG_KEYS:
         return value is True
+    if key == "replacements_count":
+        return _is_integer(value) and value >= 2
+    if key == "replacements_match":
+        return isinstance(value, list) and bool(value) and all(map(_is_usable_spec, value))
     if key in _INTEGER_KEYS:
         return _is_integer(value)
     if key in _BOOLEAN_KEYS:
         return isinstance(value, bool)
     if key in _MONEY_KEYS:
         return _is_integer(value) or (isinstance(value, float) and math.isfinite(value))
-    if key == "category_index_in":
+    if key in ("category_index_in", "split_target_category_index_in"):
         return isinstance(value, list) and bool(value) and all(map(_is_integer, value))
     if key == "allowed_keys":  # every scorable answer has an intent, so a list without it always fails
         return _is_text_list(value) and "intent" in value
@@ -53,11 +57,18 @@ def _is_usable_value(key: str, value: object) -> bool:
         return _is_text_list(value) and "intent" not in value
     if key == "intent_in":
         return _is_text_list(value)
-    if key == "note_contains":
+    if key in ("note_contains", "split_target_note_contains"):
         return _is_text(value) or _is_text_list(value)
-    if key == "date":
+    if key in ("date", "split_target_date"):
         return isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) is not None
     return _is_text(value)
+
+
+def _is_usable_spec(spec: object) -> bool:
+    """One entry of replacements_match. A field stated both as a value and as null could never fit."""
+    return (isinstance(spec, dict) and bool(spec) and ITEM_KEYS.issuperset(spec)
+            and not any(f"{key}_null" in spec for key in spec)
+            and all(_is_usable_value(key, value) for key, value in spec.items()))
 
 
 def _check_case(case: object, number: int, seen: set[str]) -> None:
